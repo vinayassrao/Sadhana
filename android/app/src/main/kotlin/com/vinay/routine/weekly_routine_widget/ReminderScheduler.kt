@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -14,6 +15,7 @@ object ReminderScheduler
     {
         val intent = Intent(context, ReminderReceiver::class.java)
         intent.action = SchemaKeys.ACTION_FIRE
+        intent.data = Uri.parse("sadhana://alarm/$date/$id")
         intent.putExtra("date", date)
         intent.putExtra("id", id)
         return PendingIntent.getBroadcast(
@@ -81,7 +83,7 @@ object ReminderScheduler
             for (id in day.keys())
             {
                 val parsed = ReminderCodec.parse(day.optString(id)) ?: continue
-                if (!parsed.enabled || repo.isDone(date, id))
+                if (!parsed.enabled || repo.isItemComplete(date, id))
                 {
                     continue
                 }

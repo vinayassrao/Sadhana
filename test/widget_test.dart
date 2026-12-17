@@ -44,6 +44,23 @@ void main()
     expect(ids, contains('temple'));
   });
 
+  test('contest metadata adds a contest immediately before coding', ()
+  {
+    final plan = buildPlan(
+      DateTime(2026, 12, 16),
+      DayMeta(contest: true),
+      const <CustomEntry>[],
+    );
+    final ids = plan.map((item) => item.id).toList();
+    final contestIndex = ids.indexOf('contest');
+    final codingIndex = ids.indexOf('coding');
+
+    expect(contestIndex, greaterThanOrEqualTo(0));
+    expect(contestIndex, codingIndex - 1);
+    expect(plan[contestIndex].title, 'Coding Contest');
+    expect(plan[contestIndex].detail, 'Rated contest & upsolving');
+  });
+
   test('progress counts leaf tasks and custom list sub-items', ()
   {
     final custom = CustomEntry(
@@ -189,6 +206,10 @@ void main()
     await tester.pumpAndSettle();
     expect(find.text('Temple Visit'), findsOneWidget);
 
+    await tester.tap(find.text('Contest'));
+    await tester.pumpAndSettle();
+    expect(find.text('Coding Contest'), findsOneWidget);
+
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('List'));
@@ -213,5 +234,59 @@ void main()
     await tester.pumpAndSettle();
     final addedSubId = store.customFor(wednesday).single.subs.single.id;
     expect(store.doneFor(wednesday), contains(addedSubId));
+  });
+
+  testWidgets('completed non-today shows Day complete', (WidgetTester tester) async
+  {
+    final mem = InMemoryStorageAdapter();
+    final store = RoutineStore(
+      storage: mem,
+      widgetRefresher: mem,
+      alarmGateway: FakeAlarmAdapter(),
+      clock: () => DateTime(2026, 12, 16, 8, 30),
+    );
+    final yesterday = DateTime(2026, 12, 15);
+    final done = store.doneFor(yesterday);
+    for (final item in store.planFor(yesterday))
+    {
+      final subs = item.subs;
+      if (subs == null)
+      {
+        done.add(item.id);
+      }
+      else
+      {
+        done.addAll(subs.map((sub) => sub.id));
+      }
+    }
+
+    await tester.pumpWidget(RoutineApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('15'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Day complete'), findsOneWidget);
+    expect(find.text('All done for today'), findsNothing);
+  });
+
+  testWidgets('building the screen does not insert empty day defaults', (
+    WidgetTester tester,
+  ) async
+  {
+    final mem = InMemoryStorageAdapter();
+    final store = RoutineStore(
+      storage: mem,
+      widgetRefresher: mem,
+      alarmGateway: FakeAlarmAdapter(),
+      clock: () => DateTime(2026, 12, 16, 8, 30),
+    );
+
+    await tester.pumpWidget(RoutineApp(store: store));
+    await tester.pumpAndSettle();
+
+    expect(store.meta, isEmpty);
+    expect(store.done, isEmpty);
+    expect(store.reminders, isEmpty);
+    expect(store.custom, isEmpty);
   });
 }

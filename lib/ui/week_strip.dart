@@ -24,13 +24,16 @@ class WeekStrip extends StatelessWidget
   @override
   Widget build(BuildContext context)
   {
-    final monday = selected.subtract(Duration(days: selected.weekday - 1));
     return Row(
       children: <Widget>[
         for (var i = 0; i < 7; i++)
           Expanded(
             child: _DayCell(
-              day: monday.add(Duration(days: i)),
+              day: DateTime(
+                selected.year,
+                selected.month,
+                selected.day - (selected.weekday - 1) + i,
+              ),
               selected: selected,
               today: today,
               store: store,
@@ -67,7 +70,7 @@ class _DayCell extends StatelessWidget
     final isToday = day == today;
     final (doneCount, totalCount) = countProgress(
       store.planFor(day),
-      store.doneFor(day),
+      store.readDoneFor(day),
     );
     final complete = totalCount > 0 && doneCount == totalCount;
 

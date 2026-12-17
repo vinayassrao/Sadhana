@@ -74,17 +74,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver
     // Sync mutations written by the home-screen widget while the app was backgrounded
     await _store.load();
     final today = _currentDay();
-    if (today != _lastToday)
+    final dayRolledOver = today != _lastToday;
+    if (dayRolledOver)
     {
-      _lastToday = today;
       if (_followToday)
       {
         _selected = today;
       }
     }
-    final saveFuture = _store.save();
-    _pendingIo = saveFuture;
-    await saveFuture;
+    if (dayRolledOver)
+    {
+      await _store.refreshPlanCacheAndWidget();
+      _lastToday = today;
+    }
     if (mounted)
     {
       setState(() {});
@@ -94,9 +96,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver
   Future<void> _commit(VoidCallback change) async
   {
     setState(change);
-    final saveFuture = _store.save();
-    _pendingIo = saveFuture;
-    await saveFuture;
+    final next = (_pendingIo ?? Future<void>.value()).then((_) => _store.save());
+    _pendingIo = next;
+    await next;
   }
 
   void _pickDate(DateTime date)
@@ -322,16 +324,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver
   Widget build(BuildContext context)
   {
     final today = _currentDay();
-    final meta = _store.metaFor(_selected);
+    final meta = _store.readMetaFor(_selected);
     final plan = _store.planFor(_selected);
-    final done = _store.doneFor(_selected);
-    final reminders = _store.remindersFor(_selected);
+    final done = _store.readDoneFor(_selected);
+    final reminders = _store.readRemindersFor(_selected);
     final (doneCount, totalCount) = countProgress(plan, done);
     final pct = totalCount == 0 ? 0.0 : doneCount / totalCount;
     final isToday = _selected == today;
     final customMap = <String, CustomEntry>
     {
-      for (final c in _store.customFor(_selected)) c.id: c,
+      for (final c in _store.readCustomFor(_selected)) c.id: c,
     };
 
     return Scaffold(
@@ -376,7 +378,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver
             onSelectDate: _pickDate,
           ),
           const SizedBox(height: 12),
-          _buildProgressBanner(context, doneCount, totalCount, pct),
+          _buildProgressBanner(context, doneCount, totalCount, pct, isToday),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
@@ -388,7 +390,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver
                 {
                   _commit(()
                   {
-                    meta.fasting = v;
+                    _store.metaFor(_selected).fasting = v;
                   });
                 },
               ),
@@ -399,7 +401,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver
                 {
                   _commit(()
                   {
-                    meta.sankashti = v;
+                    _store.metaFor(_selected).sankashti = v;
                   });
                 },
               ),
@@ -410,7 +412,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver
                 {
                   _commit(()
                   {
-                    meta.contest = v;
+                    _store.metaFor(_selected).contest = v;
                   });
                 },
               ),
@@ -453,6 +455,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver
     int doneCount,
     int totalCount,
     double pct,
+    bool isToday,
   )
   {
     final cs = Theme.of(context).colorScheme;
@@ -497,7 +500,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    allDone ? 'All done for today' : 'Daily Progress',
+                    allDone
+                        ? (isToday ? 'All done for today' : 'Day complete')
+                        : 'Daily Progress',
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   const Spacer(),

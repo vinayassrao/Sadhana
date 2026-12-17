@@ -120,6 +120,45 @@ class RoutineRepository(private val store: KeyValueStore)
         return doneSetFor(date).contains(id)
     }
 
+    private fun groupSubTaskIds(date: String, id: String): List<String>?
+    {
+        val plan = planFor(date)
+        for (i in 0 until plan.length())
+        {
+            val item = plan.optJSONObject(i) ?: continue
+            if (item.optString("id") != id)
+            {
+                continue
+            }
+            val subs = item.optJSONArray("subs") ?: return null
+            if (subs.length() == 0)
+            {
+                return null
+            }
+            val ids = ArrayList<String>(subs.length())
+            for (j in 0 until subs.length())
+            {
+                ids.add(subs.optJSONObject(j)?.optString("id").orEmpty())
+            }
+            return ids
+        }
+        return null
+    }
+
+    fun isItemComplete(date: String, id: String): Boolean
+    {
+        val subIds = groupSubTaskIds(date, id) ?: return isDone(date, id)
+        val done = doneSetFor(date)
+        for (subId in subIds)
+        {
+            if (subId.isEmpty() || !done.contains(subId))
+            {
+                return false
+            }
+        }
+        return true
+    }
+
     fun titleFor(date: String, id: String): String?
     {
         val plan = planFor(date)
@@ -176,7 +215,22 @@ class RoutineRepository(private val store: KeyValueStore)
         }
         val all = readObject(SchemaKeys.KEY_DONE)
         val set = extractDoneSet(all, date)
-        set.add(id)
+        val subIds = groupSubTaskIds(date, id)
+        if (subIds == null)
+        {
+            set.add(id)
+        }
+        else
+        {
+            set.remove(id)
+            for (subId in subIds)
+            {
+                if (subId.isNotEmpty())
+                {
+                    set.add(subId)
+                }
+            }
+        }
         all.put(date, JSONArray(set.toList()))
         store.writeString(SchemaKeys.KEY_DONE, all.toString())
     }

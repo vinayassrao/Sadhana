@@ -246,6 +246,21 @@ List<PlanItem> buildPlan(
       title: '1 Udemy Section',
       detail: spec.udemySuggestion,
     ),
+  ]);
+
+  if (meta.contest)
+  {
+    items.add(
+      const PlanItem(
+        id: 'contest',
+        time: 'Coding',
+        title: 'Coding Contest',
+        detail: 'Rated contest & upsolving',
+      ),
+    );
+  }
+
+  items.addAll(<PlanItem>[
     PlanItem(
       id: 'coding',
       time: 'Coding',

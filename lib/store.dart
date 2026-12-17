@@ -185,6 +185,26 @@ class RoutineStore
     );
   }
 
+  DayMeta readMetaFor(DateTime date)
+  {
+    return meta[formatDateKey(date)] ?? DayMeta();
+  }
+
+  Set<String> readDoneFor(DateTime date)
+  {
+    return done[formatDateKey(date)] ?? const <String>{};
+  }
+
+  List<CustomEntry> readCustomFor(DateTime date)
+  {
+    return custom[formatDateKey(date)] ?? const <CustomEntry>[];
+  }
+
+  Map<String, String> readRemindersFor(DateTime date)
+  {
+    return reminders[formatDateKey(date)] ?? const <String, String>{};
+  }
+
   List<PlanItem> planFor(DateTime date)
   {
     final key = formatDateKey(date);
@@ -225,6 +245,12 @@ class RoutineStore
     await _writePlanCache();
     await widgetRefresher.refreshWidget();
     await alarmGateway.rescheduleReminders();
+  }
+
+  Future<void> refreshPlanCacheAndWidget() async
+  {
+    await _writePlanCache();
+    await widgetRefresher.refreshWidget();
   }
 
   // Pre-renders 31 days of plans because the Android widget runs without a Dart isolate

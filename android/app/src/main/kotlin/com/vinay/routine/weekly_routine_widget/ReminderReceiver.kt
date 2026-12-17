@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 
@@ -39,7 +40,7 @@ class ReminderReceiver : BroadcastReceiver()
             return
         }
 
-        if (repo.isDone(date, id))
+        if (repo.isItemComplete(date, id))
         {
             return
         }
@@ -77,6 +78,7 @@ class ReminderReceiver : BroadcastReceiver()
 
         val doneBroadcast = Intent(context, ReminderReceiver::class.java)
         doneBroadcast.action = SchemaKeys.ACTION_MARK_DONE
+        doneBroadcast.data = Uri.parse("sadhana://done/$date/$id")
         doneBroadcast.putExtra("date", date)
         doneBroadcast.putExtra("id", id)
         val markDoneIntent = PendingIntent.getBroadcast(
