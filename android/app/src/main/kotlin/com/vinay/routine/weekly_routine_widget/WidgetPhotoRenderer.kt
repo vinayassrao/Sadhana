@@ -8,6 +8,13 @@ import android.graphics.Paint
 
 object WidgetPhotoRenderer
 {
+    fun renderBackdrop(color: Int): Bitmap
+    {
+        val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        bitmap.setPixel(0, 0, color)
+        return bitmap
+    }
+
     fun render(theme: WidgetTheme): Bitmap?
     {
         val path = theme.widgetPhotoPath ?: return null

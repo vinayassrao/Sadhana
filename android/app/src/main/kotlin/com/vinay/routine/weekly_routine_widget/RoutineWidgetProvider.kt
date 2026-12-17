@@ -142,18 +142,32 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 views.setInt(R.id.widget_header, "setBackgroundColor", theme.surface)
                 views.setInt(R.id.widget_progress, "setBackgroundColor", theme.surface)
             }
-            views.setInt(R.id.widget_root, "setBackgroundColor", theme.background)
+            if (android.os.Build.VERSION.SDK_INT >= 31)
+            {
+                views.setColorStateList(
+                    R.id.widget_root,
+                    "setBackgroundTintList",
+                    android.content.res.ColorStateList.valueOf(theme.background),
+                )
+                views.setViewVisibility(R.id.widget_backdrop, android.view.View.GONE)
+            }
+            else
+            {
+                views.setImageViewBitmap(
+                    R.id.widget_backdrop,
+                    WidgetPhotoRenderer.renderBackdrop(theme.background),
+                )
+                views.setViewVisibility(R.id.widget_backdrop, android.view.View.VISIBLE)
+            }
             val photo = WidgetPhotoRenderer.render(theme)
             if (photo != null)
             {
                 views.setImageViewBitmap(R.id.widget_photo, photo)
                 views.setViewVisibility(R.id.widget_photo, android.view.View.VISIBLE)
-                views.setViewVisibility(R.id.widget_scrim, android.view.View.GONE)
             }
             else
             {
                 views.setViewVisibility(R.id.widget_photo, android.view.View.GONE)
-                views.setViewVisibility(R.id.widget_scrim, android.view.View.GONE)
             }
 
             val weekStart = WidgetWeekRange.start(selected)

@@ -113,6 +113,7 @@ class RoutineRowsFactory(
             addSubFill.putExtra("date", row.date)
             addSubFill.putExtra("kind", "add_sub")
             views.setOnClickFillInIntent(R.id.row_main, addSubFill)
+            views.setOnClickFillInIntent(R.id.row_badge_root, addSubFill)
             return views
         }
 
@@ -156,6 +157,7 @@ class RoutineRowsFactory(
             if (row.kind == WidgetRowProjector.ROW_GROUP) "group_done" else "task",
         )
         views.setOnClickFillInIntent(R.id.row_check, doneFill)
+        views.setOnClickFillInIntent(R.id.row_badge_root, doneFill)
 
         val bellRes = if (row.remindTime != null && row.remindOn)
         {
