@@ -43,6 +43,27 @@ class WidgetActionActivity : Activity()
         }
         val id = intent.getStringExtra("id")
 
+        if (intent.action == SchemaKeys.ACTION_SELECT_DAY)
+        {
+            if (InputSanitizer.isValidDateKey(rawDate) && rawDate != null)
+            {
+                SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
+                    .writeString(SchemaKeys.KEY_WIDGET_DATE, rawDate)
+                RoutineWidgetProvider.refreshAll(this)
+            }
+            closeQuietly()
+            return
+        }
+        if (intent.action == SchemaKeys.ACTION_TOGGLE_FILTER)
+        {
+            val showAll = intent.getBooleanExtra("showAll", false)
+            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
+                .writeString(SchemaKeys.KEY_WIDGET_SHOW_ALL, showAll.toString())
+            RoutineWidgetProvider.refreshAll(this)
+            closeQuietly()
+            return
+        }
+
         when (kind)
         {
             "task" ->

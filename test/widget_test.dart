@@ -8,6 +8,7 @@ import 'package:weekly_routine_widget/models.dart';
 import 'package:weekly_routine_widget/schedule.dart';
 import 'package:weekly_routine_widget/schema.dart';
 import 'package:weekly_routine_widget/store.dart';
+import 'package:weekly_routine_widget/ui/themes.dart';
 
 void main()
 {
@@ -114,6 +115,40 @@ void main()
     expect(isValidDateKey('not-a-date'), isFalse);
   });
 
+  test('theme settings serialize photo palettes and display controls', ()
+  {
+    final fallback = paletteForTheme('midnight_ocean');
+    final photoPalette = photoPaletteFromSamples(
+      <Color>[const Color(0xFFDA357E), const Color(0xFF2266CA)],
+      fallback,
+    );
+    final settings = ThemeSettings(
+      themeId: 'gallery_photo',
+      palette: photoPalette,
+      photoPath: '/private/photo.source',
+      widgetPhotoPath: '/private/widget.jpg',
+      scrimOpacity: 0.72,
+      glassBlur: 26,
+    );
+    final decoded = ThemeSettings.fromJson(
+      jsonDecode(jsonEncode(settings.toJson())),
+    );
+
+    expect(decoded.usesGalleryPhoto, isTrue);
+    expect(decoded.themeId, 'gallery_photo');
+    expect(decoded.photoPath, settings.photoPath);
+    expect(decoded.widgetPhotoPath, settings.widgetPhotoPath);
+    expect(decoded.scrimOpacity, closeTo(0.72, 0.001));
+    expect(decoded.glassBlur, 26);
+    expect(decoded.palette.accent, photoPalette.accent);
+  });
+
+  test('photo palette extraction uses curated palette when samples are empty', ()
+  {
+    final fallback = paletteForTheme('glacier_sky');
+    expect(photoPaletteFromSamples(const <Color>[], fallback), same(fallback));
+  });
+
   test('store round-trips JSON schema and survives corrupt payloads', () async
   {
     final mem = InMemoryStorageAdapter();
@@ -187,51 +222,61 @@ void main()
     );
 
     await tester.pumpWidget(RoutineApp(store: store));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
 
     expect(find.text('Wednesday'), findsOneWidget);
-    expect(find.text('16 December 2026'), findsOneWidget);
-    expect(find.text('Sandhyavandhane'), findsOneWidget);
+    expect(find.textContaining('16 December'), findsOneWidget);
+    expect(find.text('Sandhyavandhane'), findsNWidgets(2));
     expect(find.text('10km Jog'), findsOneWidget);
 
-    await tester.tap(find.text('Sandhyavandhane'));
-    await tester.pumpAndSettle();
-    expect(store.doneFor(wednesday), contains('sandhya'));
-
-    await tester.tap(find.text('Fasting'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fasting').first);
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('10km Jog'), findsNothing);
 
-    await tester.tap(find.text('Sankashti'));
-    await tester.pumpAndSettle();
-    expect(find.text('Temple Visit'), findsOneWidget);
+    await tester.tap(find.text('Sankashti').first);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      store.planFor(wednesday).any((item) => item.id == 'temple'),
+      isTrue,
+    );
 
-    await tester.tap(find.text('Contest'));
-    await tester.pumpAndSettle();
-    expect(find.text('Coding Contest'), findsOneWidget);
+    await tester.tap(find.text('Contest').first);
+    await tester.pump(const Duration(milliseconds: 500));
+    final modePlan = store.planFor(wednesday);
+    final contestIndex = modePlan.indexWhere((item) => item.id == 'contest');
+    final codingIndex = modePlan.indexWhere((item) => item.id == 'coding');
+    expect(contestIndex, greaterThanOrEqualTo(0));
+    expect(contestIndex, lessThan(codingIndex));
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Sandhyavandhane').last);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(store.doneFor(wednesday), contains('sandhya'));
 
     await tester.tap(find.text('Add'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(find.text('List'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.enterText(find.byType(TextField), 'Groceries');
-    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add').last);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(store.customFor(wednesday).single.title, 'Groceries');
 
-    await tester.scrollUntilVisible(find.text('Groceries'), 200);
-    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Groceries'), findsOneWidget);
     expect(find.text('Add item'), findsOneWidget);
 
     await tester.tap(find.text('Add item'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.enterText(find.byType(TextField), 'Bananas');
-    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add').last);
+    await tester.pump(const Duration(milliseconds: 500));
 
     expect(find.text('Bananas'), findsOneWidget);
     await tester.tap(find.text('Bananas'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
     final addedSubId = store.customFor(wednesday).single.subs.single.id;
     expect(store.doneFor(wednesday), contains(addedSubId));
   });
@@ -261,9 +306,9 @@ void main()
     }
 
     await tester.pumpWidget(RoutineApp(store: store));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(find.text('15'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
 
     expect(find.text('Day complete'), findsOneWidget);
     expect(find.text('All done for today'), findsNothing);
@@ -282,7 +327,7 @@ void main()
     );
 
     await tester.pumpWidget(RoutineApp(store: store));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
 
     expect(store.meta, isEmpty);
     expect(store.done, isEmpty);

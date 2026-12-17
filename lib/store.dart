@@ -1,9 +1,12 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import 'models.dart';
 import 'ports.dart';
 import 'schedule.dart';
 import 'schema.dart';
+import 'ui/themes.dart';
 
 // Shares state via HomeWidgetPreferences so Dart and Kotlin read/write one source of truth
 class RoutineStore
@@ -18,6 +21,9 @@ class RoutineStore
   Map<String, List<CustomEntry>> custom = <String, List<CustomEntry>>{};
   Set<String> expanded = <String>{};
   Map<String, Map<String, String>> reminders = <String, Map<String, String>>{};
+  ThemeSettings themeSettings = ThemeSettings.initial();
+  late final ValueNotifier<ThemeSettings> themeNotifier =
+      ValueNotifier<ThemeSettings>(themeSettings);
 
   RoutineStore(
   {
@@ -160,6 +166,10 @@ class RoutineStore
       }
     }
     reminders = nextReminders;
+
+    final rawTheme = await _readDecoded(StorageKeys.theme);
+    themeSettings = ThemeSettings.fromJson(rawTheme);
+    themeNotifier.value = themeSettings;
   }
 
   DayMeta metaFor(DateTime date)
@@ -236,12 +246,14 @@ class RoutineStore
     );
     final encodedExpanded = jsonEncode(expanded.toList());
     final encodedReminders = jsonEncode(reminders);
+    final encodedTheme = jsonEncode(themeSettings.toJson());
 
     await storage.writeString(StorageKeys.done, encodedDone);
     await storage.writeString(StorageKeys.meta, encodedMeta);
     await storage.writeString(StorageKeys.custom, encodedCustom);
     await storage.writeString(StorageKeys.expanded, encodedExpanded);
     await storage.writeString(StorageKeys.reminders, encodedReminders);
+    await storage.writeString(StorageKeys.theme, encodedTheme);
     await _writePlanCache();
     await widgetRefresher.refreshWidget();
     await alarmGateway.rescheduleReminders();
@@ -251,6 +263,23 @@ class RoutineStore
   {
     await _writePlanCache();
     await widgetRefresher.refreshWidget();
+  }
+
+  Future<void> updateThemeSettings(ThemeSettings settings) async
+  {
+    themeSettings = settings;
+    themeNotifier.value = settings;
+    await storage.writeString(
+      StorageKeys.theme,
+      jsonEncode(settings.toJson()),
+    );
+    await widgetRefresher.refreshWidget();
+  }
+
+  void previewThemeSettings(ThemeSettings settings)
+  {
+    themeSettings = settings;
+    themeNotifier.value = settings;
   }
 
   // Pre-renders 31 days of plans because the Android widget runs without a Dart isolate

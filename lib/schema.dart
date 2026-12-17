@@ -7,12 +7,17 @@ class StorageKeys
   static const String expanded = 'expanded';
   static const String reminders = 'reminders';
   static const String plan = 'plan';
+  static const String theme = 'theme';
+  static const String widgetSelectedDate = 'widgetDate';
+  static const String widgetShowAll = 'widgetShowAll';
   static const String offPrefix = 'off:';
   static const String widgetProvider =
       'com.vinay.routine.weekly_routine_widget.RoutineWidgetProvider';
   static const String nativeChannel = 'routine/native';
   static const String methodReschedule = 'rescheduleReminders';
   static const String methodRequestPermissions = 'requestPermissions';
+  static const String methodPickGalleryPhoto = 'pickGalleryPhoto';
+  static const String methodDeleteGalleryPhoto = 'deleteGalleryPhoto';
   static const int maxTitleLength = 120;
 }
 

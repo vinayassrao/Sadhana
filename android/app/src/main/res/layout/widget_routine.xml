@@ -1,89 +1,224 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:background="@drawable/widget_bg">
+
+    <ImageView
+        android:id="@+id/widget_photo"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/widget_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#99000000"
+        android:visibility="gone" />
 
     <LinearLayout
-        android:id="@+id/widget_header"
+        android:id="@+id/widget_content"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="4dp"
-        android:paddingEnd="2dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="10dp">
 
-        <TextView
-            android:id="@+id/widget_date"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:textColor="#F8FAFC"
-            android:textSize="17sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widget_progress"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/widget_pill_progress"
-            android:paddingStart="10dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="4dp"
-            android:textColor="#A5B4FC"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widget_add"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/widget_pill_add"
-            android:paddingStart="11dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="11dp"
-            android:paddingBottom="3dp"
-            android:text="＋"
-            android:textColor="#A5B4FC"
-            android:textSize="19sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <ProgressBar
-        android:id="@+id/widget_bar"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent"
-        android:layout_height="6dp"
-        android:layout_marginStart="2dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginEnd="2dp"
-        android:layout_marginBottom="8dp"
-        android:progressDrawable="@drawable/widget_progress_bar" />
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <ListView
-            android:id="@+id/task_list"
+        <LinearLayout
+            android:id="@+id/widget_header"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:divider="@android:color/transparent"
-            android:dividerHeight="6dp"
-            android:scrollbars="none" />
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_header_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="3dp"
+            android:paddingEnd="2dp">
 
-        <TextView
-            android:id="@+id/empty_view"
+            <TextView
+                android:id="@+id/widget_date"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="#F8FAFC"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_progress"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_pill_progress"
+                android:paddingStart="8dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="4dp"
+                android:textColor="#A5B4FC"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/widget_add"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/widget_pill_add"
+                android:padding="7dp"
+                android:src="@drawable/ic_add"
+                android:tint="#A5B4FC" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/widget_bar"
+            style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginTop="5dp"
+            android:layout_marginEnd="2dp"
+            android:layout_marginBottom="5dp"
+            android:progressDrawable="@drawable/widget_progress_bar" />
+
+        <LinearLayout
+            android:id="@+id/widget_week"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
             android:gravity="center"
-            android:text="Open the app once to load today's plan"
-            android:textColor="#94A3B8"
-            android:textSize="13sp" />
-    </FrameLayout>
-</LinearLayout>
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/widget_day_0"
+                style="@style/WidgetDayCell">
+                <ImageView
+                    android:id="@+id/widget_day_ring_0"
+                    style="@style/WidgetDayRing" />
+                <TextView
+                    android:id="@+id/widget_day_label_0"
+                    style="@style/WidgetDayLabel" />
+            </FrameLayout>
+            <FrameLayout
+                android:id="@+id/widget_day_1"
+                style="@style/WidgetDayCell">
+                <ImageView
+                    android:id="@+id/widget_day_ring_1"
+                    style="@style/WidgetDayRing" />
+                <TextView
+                    android:id="@+id/widget_day_label_1"
+                    style="@style/WidgetDayLabel" />
+            </FrameLayout>
+            <FrameLayout
+                android:id="@+id/widget_day_2"
+                style="@style/WidgetDayCell">
+                <ImageView
+                    android:id="@+id/widget_day_ring_2"
+                    style="@style/WidgetDayRing" />
+                <TextView
+                    android:id="@+id/widget_day_label_2"
+                    style="@style/WidgetDayLabel" />
+            </FrameLayout>
+            <FrameLayout
+                android:id="@+id/widget_day_3"
+                style="@style/WidgetDayCell">
+                <ImageView
+                    android:id="@+id/widget_day_ring_3"
+                    style="@style/WidgetDayRing" />
+                <TextView
+                    android:id="@+id/widget_day_label_3"
+                    style="@style/WidgetDayLabel" />
+            </FrameLayout>
+            <FrameLayout
+                android:id="@+id/widget_day_4"
+                style="@style/WidgetDayCell">
+                <ImageView
+                    android:id="@+id/widget_day_ring_4"
+                    style="@style/WidgetDayRing" />
+                <TextView
+                    android:id="@+id/widget_day_label_4"
+                    style="@style/WidgetDayLabel" />
+            </FrameLayout>
+            <FrameLayout
+                android:id="@+id/widget_day_5"
+                style="@style/WidgetDayCell">
+                <ImageView
+                    android:id="@+id/widget_day_ring_5"
+                    style="@style/WidgetDayRing" />
+                <TextView
+                    android:id="@+id/widget_day_label_5"
+                    style="@style/WidgetDayLabel" />
+            </FrameLayout>
+            <FrameLayout
+                android:id="@+id/widget_day_6"
+                style="@style/WidgetDayCell">
+                <ImageView
+                    android:id="@+id/widget_day_ring_6"
+                    style="@style/WidgetDayRing" />
+                <TextView
+                    android:id="@+id/widget_day_label_6"
+                    style="@style/WidgetDayLabel" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_filters"
+            android:layout_width="match_parent"
+            android:layout_height="28dp"
+            android:layout_marginBottom="3dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="3dp">
+
+            <TextView
+                android:id="@+id/widget_filter_remaining"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_filter_pill"
+                android:paddingStart="10dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="4dp"
+                android:text="Remaining"
+                android:textColor="#F8FAFC"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_filter_all"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/widget_filter_pill"
+                android:paddingStart="10dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="4dp"
+                android:text="All"
+                android:textColor="#94A3B8"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <ListView
+                android:id="@+id/task_list"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:divider="@android:color/transparent"
+                android:dividerHeight="4dp"
+                android:scrollbars="none" />
+
+            <TextView
+                android:id="@+id/empty_view"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:text="Nothing left for this day"
+                android:textColor="#94A3B8"
+                android:textSize="12sp" />
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

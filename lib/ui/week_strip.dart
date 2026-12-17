@@ -4,12 +4,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../schedule.dart';
 import '../store.dart';
+import 'glass_panel.dart';
+import 'progress_ring.dart';
+import 'themes.dart';
 
 class WeekStrip extends StatelessWidget
 {
   final DateTime selected;
   final DateTime today;
   final RoutineStore store;
+  final ThemeSettings settings;
   final ValueChanged<DateTime> onSelectDate;
 
   const WeekStrip(
@@ -18,29 +22,36 @@ class WeekStrip extends StatelessWidget
     required this.selected,
     required this.today,
     required this.store,
+    required this.settings,
     required this.onSelectDate,
   });
 
   @override
   Widget build(BuildContext context)
   {
-    return Row(
-      children: <Widget>[
-        for (var i = 0; i < 7; i++)
-          Expanded(
-            child: _DayCell(
-              day: DateTime(
-                selected.year,
-                selected.month,
-                selected.day - (selected.weekday - 1) + i,
+    return GlassPanel(
+      settings: settings,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      borderRadius: BorderRadius.circular(22),
+      child: Row(
+        children: <Widget>[
+          for (var index = 0; index < 7; index++)
+            Expanded(
+              child: _DayCell(
+                day: DateTime(
+                  selected.year,
+                  selected.month,
+                  selected.day - (selected.weekday % 7) + index,
+                ),
+                selected: selected,
+                today: today,
+                store: store,
+                settings: settings,
+                onSelectDate: onSelectDate,
               ),
-              selected: selected,
-              today: today,
-              store: store,
-              onSelectDate: onSelectDate,
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -51,6 +62,7 @@ class _DayCell extends StatelessWidget
   final DateTime selected;
   final DateTime today;
   final RoutineStore store;
+  final ThemeSettings settings;
   final ValueChanged<DateTime> onSelectDate;
 
   const _DayCell(
@@ -59,20 +71,26 @@ class _DayCell extends StatelessWidget
     required this.selected,
     required this.today,
     required this.store,
+    required this.settings,
     required this.onSelectDate,
   });
 
   @override
   Widget build(BuildContext context)
   {
-    final cs = Theme.of(context).colorScheme;
+    final palette = settings.palette;
     final isSelected = day == selected;
     final isToday = day == today;
+    final plan = store.planFor(day);
     final (doneCount, totalCount) = countProgress(
-      store.planFor(day),
+      plan,
       store.readDoneFor(day),
     );
-    final complete = totalCount > 0 && doneCount == totalCount;
+    final progress = totalCount == 0 ? 0.0 : doneCount / totalCount;
+    final percent = (progress * 100).round();
+    final ringColor = percent == 100
+        ? const Color(0xFF10B981)
+        : palette.accent;
 
     return GestureDetector(
       onTap: ()
@@ -80,61 +98,76 @@ class _DayCell extends StatelessWidget
         HapticFeedback.selectionClick();
         onSelectDate(day);
       },
-      child: AnimatedContainer(
+      child: AnimatedScale(
+        scale: isSelected ? 1.04 : 1,
         duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        margin: const EdgeInsets.symmetric(horizontal: 2),
-        padding: EdgeInsets.symmetric(vertical: isSelected ? 10 : 8),
-        decoration: BoxDecoration(
-          color: isSelected ? cs.primaryContainer : cs.surface,
-          border: Border.all(
-            color: isToday
-                ? cs.primary
-                : (isSelected ? cs.primary.withValues(alpha: 0.45) : cs.outlineVariant),
-            width: isToday ? 2 : 1,
+        curve: Curves.easeOutBack,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          margin: const EdgeInsets.symmetric(horizontal: 1),
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? palette.accent.withValues(alpha: 0.12)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(
+              color: isSelected
+                  ? palette.accent
+                  : (isToday
+                      ? palette.accent.withValues(alpha: 0.48)
+                      : Colors.transparent),
+            ),
+            boxShadow: isSelected
+                ? <BoxShadow>[
+                    BoxShadow(
+                      color: palette.accent.withValues(alpha: 0.22),
+                      blurRadius: 12,
+                    ),
+                  ]
+                : const <BoxShadow>[],
           ),
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: isSelected
-              ? <BoxShadow>[
-                  BoxShadow(
-                    color: cs.primary.withValues(alpha: 0.16),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ]
-              : const <BoxShadow>[],
-        ),
-        child: Column(
-          children: <Widget>[
-            Text(
-              DateFormat('E').format(day),
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: isSelected ? cs.onPrimaryContainer : cs.onSurfaceVariant,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '${day.day}',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-                color: isSelected ? cs.onPrimaryContainer : cs.onSurface,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                DateFormat('EEE').format(day).toUpperCase(),
+                maxLines: 1,
+                style: TextStyle(
+                  color: isSelected ? palette.accent : palette.mutedText,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
-              transitionBuilder: (child, anim) =>
-                  ScaleTransition(scale: anim, child: child),
-              child: Icon(
-                complete ? Icons.check_circle : Icons.circle_outlined,
-                key: ValueKey<bool>(complete),
-                size: 13,
-                color: complete ? const Color(0xFF10B981) : cs.outline,
+              const SizedBox(height: 4),
+              ProgressRing(
+                progress: progress,
+                size: 31,
+                strokeWidth: 3,
+                colors: <Color>[ringColor, palette.secondaryAccent],
+                child: Text(
+                  '${day.day}',
+                  style: TextStyle(
+                    color: palette.text,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '$percent%',
+                  style: TextStyle(
+                    color: percent == 100 ? ringColor : palette.mutedText,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

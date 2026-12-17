@@ -105,6 +105,50 @@ class MethodChannelAlarmAdapter implements AlarmGateway
   }
 }
 
+class MethodChannelThemePhotoAdapter implements GalleryPhotoGateway
+{
+  static const MethodChannel _channel = MethodChannel(
+    StorageKeys.nativeChannel,
+  );
+
+  const MethodChannelThemePhotoAdapter();
+
+  @override
+  Future<GalleryPhotoAsset?> pickGalleryPhoto() async
+  {
+    final result = await _channel.invokeMapMethod<String, String>(
+      StorageKeys.methodPickGalleryPhoto,
+    );
+    if (result == null)
+    {
+      return null;
+    }
+    final photoPath = result['photoPath'];
+    final widgetPhotoPath = result['widgetPhotoPath'];
+    if (photoPath == null || widgetPhotoPath == null)
+    {
+      throw const FormatException('Gallery picker returned invalid paths');
+    }
+    return GalleryPhotoAsset(
+      photoPath: photoPath,
+      widgetPhotoPath: widgetPhotoPath,
+    );
+  }
+
+  @override
+  Future<void> deleteGalleryPhoto(GalleryPhotoAsset asset) async
+  {
+    await _channel.invokeMethod<void>(
+      StorageKeys.methodDeleteGalleryPhoto,
+      <String, String>
+      {
+        'photoPath': asset.photoPath,
+        'widgetPhotoPath': asset.widgetPhotoPath,
+      },
+    );
+  }
+}
+
 class InMemoryStorageAdapter implements KeyValueGateway, WidgetRefresher
 {
   final Map<String, String> data = <String, String>{};

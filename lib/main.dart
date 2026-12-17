@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'adapters.dart';
 import 'home_screen.dart';
 import 'store.dart';
+import 'ui/themes.dart';
 
 Future<void> main() async
 {
@@ -27,21 +28,19 @@ class RoutineApp extends StatelessWidget
   @override
   Widget build(BuildContext context)
   {
-    return MaterialApp(
-      title: 'Weekly Routine',
-      themeMode: ThemeMode.system,
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF4F46E5),
-        scaffoldBackgroundColor: const Color(0xFFF6F7FB),
-        useMaterial3: true,
-      ),
-      darkTheme: ThemeData(
-        colorSchemeSeed: const Color(0xFF6366F1),
-        scaffoldBackgroundColor: const Color(0xFF0D1117),
-        brightness: Brightness.dark,
-        useMaterial3: true,
-      ),
-      home: HomeScreen(store: store),
+    return ValueListenableBuilder<ThemeSettings>(
+      valueListenable: store.themeNotifier,
+      builder: (context, settings, _)
+      {
+        final theme = themeDataFor(settings);
+        return MaterialApp(
+          title: 'Sadhana',
+          themeMode: ThemeMode.light,
+          theme: theme,
+          darkTheme: theme,
+          home: HomeScreen(store: store),
+        );
+      },
     );
   }
 }

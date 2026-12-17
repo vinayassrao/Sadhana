@@ -7,6 +7,7 @@ data class WidgetRow(
     val title: String,
     val tag: String,
     val checked: Boolean,
+    val completed: Boolean,
     val sacred: Boolean,
     val remindTime: String? = null,
     val remindOn: Boolean = false,
@@ -62,13 +63,17 @@ object WidgetRowProjector
         return Pair(completed, total)
     }
 
-    fun rows(repo: RoutineRepository, date: String): List<WidgetRow>
+    fun rows(
+        repo: RoutineRepository,
+        date: String,
+        showAll: Boolean = false,
+    ): List<WidgetRow>
     {
         val plan = repo.planFor(date)
         val done = repo.doneSetFor(date)
         val expanded = repo.expandedSet()
         val dayReminders = repo.allReminders().optJSONObject(date)
-        val out = ArrayList<WidgetRow>()
+        val blocks = ArrayList<WidgetRowBlock>()
 
         for (i in 0 until plan.length())
         {
@@ -86,17 +91,28 @@ object WidgetRowProjector
 
             if (subs == null)
             {
-                out.add(
-                    WidgetRow(
-                        kind = ROW_SIMPLE,
-                        id = id,
-                        date = date,
-                        title = title,
-                        tag = "",
-                        checked = done.contains(id),
-                        sacred = sacred,
-                        remindTime = rem?.time,
-                        remindOn = rem?.enabled == true,
+                val complete = done.contains(id)
+                if (!showAll && complete)
+                {
+                    continue
+                }
+                blocks.add(
+                    WidgetRowBlock(
+                        completed = complete,
+                        rows = listOf(
+                            WidgetRow(
+                                kind = ROW_SIMPLE,
+                                id = id,
+                                date = date,
+                                title = title,
+                                tag = "",
+                                checked = complete,
+                                completed = complete,
+                                sacred = sacred,
+                                remindTime = rem?.time,
+                                remindOn = rem?.enabled == true,
+                            ),
+                        ),
                     ),
                 )
                 continue
@@ -112,8 +128,14 @@ object WidgetRowProjector
                 }
             }
 
+            val complete = subs.length() > 0 && doneCount == subs.length()
+            if (!showAll && complete)
+            {
+                continue
+            }
             val isOpen = expanded.contains("$date|$id")
-            out.add(
+            val blockRows = ArrayList<WidgetRow>()
+            blockRows.add(
                 WidgetRow(
                     kind = ROW_GROUP,
                     id = id,
@@ -121,6 +143,7 @@ object WidgetRowProjector
                     title = title,
                     tag = "$doneCount/${subs.length()}",
                     checked = isOpen,
+                    completed = complete,
                     sacred = sacred,
                     remindTime = rem?.time,
                     remindOn = rem?.enabled == true,
@@ -129,6 +152,8 @@ object WidgetRowProjector
 
             if (isOpen)
             {
+                val remainingSubs = ArrayList<WidgetRow>()
+                val completedSubs = ArrayList<WidgetRow>()
                 for (j in 0 until subs.length())
                 {
                     val sub = subs.optJSONObject(j) ?: continue
@@ -139,23 +164,36 @@ object WidgetRowProjector
                         continue
                     }
                     val subRem = ReminderCodec.parse(dayReminders?.optString(subId))
-                    out.add(
-                        WidgetRow(
-                            kind = ROW_SUB,
-                            id = subId,
-                            date = date,
-                            title = subTitle,
-                            tag = "",
-                            checked = done.contains(subId),
-                            sacred = sacred,
-                            remindTime = subRem?.time,
-                            remindOn = subRem?.enabled == true,
-                        ),
+                    val subComplete = done.contains(subId)
+                    val subRow = WidgetRow(
+                        kind = ROW_SUB,
+                        id = subId,
+                        date = date,
+                        title = subTitle,
+                        tag = "",
+                        checked = subComplete,
+                        completed = subComplete,
+                        sacred = sacred,
+                        remindTime = subRem?.time,
+                        remindOn = subRem?.enabled == true,
                     )
+                    if (subComplete)
+                    {
+                        if (showAll)
+                        {
+                            completedSubs.add(subRow)
+                        }
+                    }
+                    else
+                    {
+                        remainingSubs.add(subRow)
+                    }
                 }
+                blockRows.addAll(remainingSubs)
+                blockRows.addAll(completedSubs)
                 if (custom)
                 {
-                    out.add(
+                    blockRows.add(
                         WidgetRow(
                             kind = ROW_ADD_SUB,
                             id = id,
@@ -163,12 +201,46 @@ object WidgetRowProjector
                             title = "Add item to $title",
                             tag = "",
                             checked = false,
+                            completed = false,
                             sacred = false,
                         ),
                     )
                 }
             }
+            blocks.add(WidgetRowBlock(complete, blockRows))
         }
-        return out
+        val ordered = orderBlocks(blocks, showAll)
+        return ordered.flatMap(
+            {
+                block -> block.rows
+            },
+        )
+    }
+
+    internal fun orderBlocks(
+        blocks: List<WidgetRowBlock>,
+        showAll: Boolean,
+    ): List<WidgetRowBlock>
+    {
+        if (!showAll)
+        {
+            return blocks
+        }
+        val remaining = blocks.filter(
+            {
+                block -> !block.completed
+            },
+        )
+        val completed = blocks.filter(
+            {
+                block -> block.completed
+            },
+        )
+        return remaining + completed
     }
 }
+
+internal data class WidgetRowBlock(
+    val completed: Boolean,
+    val rows: List<WidgetRow>,
+)
