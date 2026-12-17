@@ -21,14 +21,10 @@ object SchemaKeys
     const val KEY_WIDGET_SHOW_ALL = "widgetShowAll"
 
     const val OFF_PREFIX = "off:"
-    const val NATIVE_CHANNEL = "routine/native"
-    const val METHOD_RESCHEDULE = "rescheduleReminders"
-    const val METHOD_REQUEST_PERMISSIONS = "requestPermissions"
-    const val METHOD_PICK_GALLERY_PHOTO = "pickGalleryPhoto"
-    const val METHOD_DELETE_GALLERY_PHOTO = "deleteGalleryPhoto"
     const val ALARM_CHANNEL = "routine_alarms"
 
     const val ACTION_ADD = "com.vinay.routine.weekly_routine_widget.ADD"
+    const val ACTION_OPEN_THEME = "com.vinay.routine.weekly_routine_widget.OPEN_THEME"
     const val ACTION_SELECT_DAY = "com.vinay.routine.weekly_routine_widget.SELECT_DAY"
     const val ACTION_TOGGLE_FILTER = "com.vinay.routine.weekly_routine_widget.TOGGLE_FILTER"
     const val ACTION_FIRE = "com.vinay.routine.weekly_routine_widget.ALARM_FIRE"

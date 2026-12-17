@@ -1,0 +1,128 @@
+package com.vinay.routine.weekly_routine_widget
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+
+object WidgetPhotoRenderer
+{
+    fun render(theme: WidgetTheme): Bitmap?
+    {
+        val path = theme.widgetPhotoPath ?: return null
+        val source = BitmapFactory.decodeFile(path) ?: return null
+        val pixels = IntArray(source.width * source.height)
+        val scratch = IntArray(pixels.size)
+        source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+        val radius = (theme.blurRadius / 3).coerceAtLeast(1)
+        for (pass in 0 until 3)
+        {
+            blurPass(
+                pixels = pixels,
+                scratch = scratch,
+                width = source.width,
+                height = source.height,
+                radius = radius,
+            )
+        }
+        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        output.setPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+        source.recycle()
+
+        val canvas = Canvas(output)
+        val scrim = Paint(Paint.ANTI_ALIAS_FLAG)
+        scrim.color = Color.argb(
+            (theme.scrimOpacity * 255f).toInt().coerceIn(0, 255),
+            0,
+            0,
+            0,
+        )
+        canvas.drawRect(0f, 0f, output.width.toFloat(), output.height.toFloat(), scrim)
+        return output
+    }
+
+    private fun blurPass(
+        pixels: IntArray,
+        scratch: IntArray,
+        width: Int,
+        height: Int,
+        radius: Int,
+    )
+    {
+        for (y in 0 until height)
+        {
+            var alpha = 0
+            var red = 0
+            var green = 0
+            var blue = 0
+            val windowSize = radius * 2 + 1
+            for (offset in -radius..radius)
+            {
+                val color = pixels[y * width + offset.coerceIn(0, width - 1)]
+                alpha += color ushr 24 and 0xff
+                red += color ushr 16 and 0xff
+                green += color ushr 8 and 0xff
+                blue += color and 0xff
+            }
+            for (x in 0 until width)
+            {
+                scratch[y * width + x] = packedColor(
+                    alpha / windowSize,
+                    red / windowSize,
+                    green / windowSize,
+                    blue / windowSize,
+                )
+                val removeX = (x - radius).coerceIn(0, width - 1)
+                val addX = (x + radius + 1).coerceIn(0, width - 1)
+                val removeColor = pixels[y * width + removeX]
+                val addColor = pixels[y * width + addX]
+                alpha += (addColor ushr 24 and 0xff) - (removeColor ushr 24 and 0xff)
+                red += (addColor ushr 16 and 0xff) - (removeColor ushr 16 and 0xff)
+                green += (addColor ushr 8 and 0xff) - (removeColor ushr 8 and 0xff)
+                blue += (addColor and 0xff) - (removeColor and 0xff)
+            }
+        }
+        for (x in 0 until width)
+        {
+            var alpha = 0
+            var red = 0
+            var green = 0
+            var blue = 0
+            val windowSize = radius * 2 + 1
+            for (offset in -radius..radius)
+            {
+                val color = scratch[offset.coerceIn(0, height - 1) * width + x]
+                alpha += color ushr 24 and 0xff
+                red += color ushr 16 and 0xff
+                green += color ushr 8 and 0xff
+                blue += color and 0xff
+            }
+            for (y in 0 until height)
+            {
+                pixels[y * width + x] = packedColor(
+                    alpha / windowSize,
+                    red / windowSize,
+                    green / windowSize,
+                    blue / windowSize,
+                )
+                val removeY = (y - radius).coerceIn(0, height - 1)
+                val addY = (y + radius + 1).coerceIn(0, height - 1)
+                val removeColor = scratch[removeY * width + x]
+                val addColor = scratch[addY * width + x]
+                alpha += (addColor ushr 24 and 0xff) - (removeColor ushr 24 and 0xff)
+                red += (addColor ushr 16 and 0xff) - (removeColor ushr 16 and 0xff)
+                green += (addColor ushr 8 and 0xff) - (removeColor ushr 8 and 0xff)
+                blue += (addColor and 0xff) - (removeColor and 0xff)
+            }
+        }
+    }
+
+    private fun packedColor(alpha: Int, red: Int, green: Int, blue: Int): Int
+    {
+        return (alpha.coerceIn(0, 255) shl 24) or
+            (red.coerceIn(0, 255) shl 16) or
+            (green.coerceIn(0, 255) shl 8) or
+            blue.coerceIn(0, 255)
+    }
+}

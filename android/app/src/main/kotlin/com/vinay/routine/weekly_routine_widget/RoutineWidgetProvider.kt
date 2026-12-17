@@ -7,7 +7,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -15,7 +14,6 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
 import android.widget.RemoteViews
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -88,7 +86,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
             val views = RemoteViews(context.packageName, R.layout.widget_routine)
             val store = SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
             val today = LocalDate.now()
-            val currentWeekStart = today.with(DayOfWeek.MONDAY)
+            val currentWeekStart = WidgetWeekRange.start(today)
             val savedSelection = selectedDate(store)
             val selected = if (savedSelection.isBefore(currentWeekStart) ||
                 savedSelection.isAfter(currentWeekStart.plusDays(6))
@@ -113,6 +111,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 selected.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())),
             )
             views.setInt(R.id.widget_add, "setColorFilter", theme.accent)
+            views.setInt(R.id.widget_theme, "setColorFilter", theme.accent)
             views.setTextViewText(
                 R.id.widget_progress,
                 if (allDone) "✓ $done / $total" else "$done / $total",
@@ -144,15 +143,12 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 views.setInt(R.id.widget_progress, "setBackgroundColor", theme.surface)
             }
             views.setInt(R.id.widget_root, "setBackgroundColor", theme.background)
-            val photoPath = theme.widgetPhotoPath
-            val photo = if (photoPath != null) BitmapFactory.decodeFile(photoPath) else null
+            val photo = WidgetPhotoRenderer.render(theme)
             if (photo != null)
             {
                 views.setImageViewBitmap(R.id.widget_photo, photo)
                 views.setViewVisibility(R.id.widget_photo, android.view.View.VISIBLE)
-                views.setInt(R.id.widget_scrim, "setBackgroundColor", Color.BLACK)
-                views.setFloat(R.id.widget_scrim, "setAlpha", theme.scrimOpacity)
-                views.setViewVisibility(R.id.widget_scrim, android.view.View.VISIBLE)
+                views.setViewVisibility(R.id.widget_scrim, android.view.View.GONE)
             }
             else
             {
@@ -160,7 +156,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 views.setViewVisibility(R.id.widget_scrim, android.view.View.GONE)
             }
 
-            val weekStart = selected.with(DayOfWeek.MONDAY)
+            val weekStart = WidgetWeekRange.start(selected)
             for (index in 0 until 7)
             {
                 val day = weekStart.plusDays(index.toLong())
@@ -277,6 +273,41 @@ class RoutineWidgetProvider : AppWidgetProvider()
             views.setOnClickPendingIntent(R.id.widget_filter_remaining, remainingIntent)
             views.setOnClickPendingIntent(R.id.widget_filter_all, allIntent)
 
+            val meta = repo.metaFor(selectedKey)
+            setModePill(
+                context,
+                views,
+                theme,
+                selectedKey,
+                "fasting",
+                meta.fasting,
+                R.id.widget_mode_fasting,
+                R.id.widget_mode_fasting_label,
+                R.id.widget_mode_fasting_icon,
+            )
+            setModePill(
+                context,
+                views,
+                theme,
+                selectedKey,
+                "sankashti",
+                meta.sankashti,
+                R.id.widget_mode_sankashti,
+                R.id.widget_mode_sankashti_label,
+                R.id.widget_mode_sankashti_icon,
+            )
+            setModePill(
+                context,
+                views,
+                theme,
+                selectedKey,
+                "contest",
+                meta.contest,
+                R.id.widget_mode_contest,
+                R.id.widget_mode_contest_label,
+                R.id.widget_mode_contest_icon,
+            )
+
             val serviceIntent = Intent(context, RoutineWidgetService::class.java)
             serviceIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
             serviceIntent.data = Uri.parse(serviceIntent.toUri(Intent.URI_INTENT_SCHEME))
@@ -317,7 +348,59 @@ class RoutineWidgetProvider : AppWidgetProvider()
             )
             views.setOnClickPendingIntent(R.id.widget_add, add)
 
+            val themeIntent = Intent(context, MainActivity::class.java)
+            themeIntent.action = SchemaKeys.ACTION_OPEN_THEME
+            themeIntent.data = Uri.parse("sadhana://widget/theme")
+            val themePending = PendingIntent.getActivity(
+                context,
+                5,
+                themeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            views.setOnClickPendingIntent(R.id.widget_theme, themePending)
+
             manager.updateAppWidget(widgetId, views)
+        }
+
+        private fun setModePill(
+            context: Context,
+            views: RemoteViews,
+            theme: WidgetTheme,
+            date: String,
+            mode: String,
+            enabled: Boolean,
+            pillId: Int,
+            labelId: Int,
+            iconId: Int,
+        )
+        {
+            val background = if (enabled) theme.accent else theme.surface
+            views.setTextColor(labelId, if (enabled) theme.background else theme.mutedText)
+            views.setInt(iconId, "setColorFilter", if (enabled) theme.background else theme.accent)
+            if (android.os.Build.VERSION.SDK_INT >= 31)
+            {
+                views.setColorStateList(
+                    pillId,
+                    "setBackgroundTintList",
+                    android.content.res.ColorStateList.valueOf(background),
+                )
+            }
+            else
+            {
+                views.setInt(pillId, "setBackgroundColor", background)
+            }
+            val intent = Intent(context, WidgetActionActivity::class.java)
+            intent.putExtra("kind", "mode")
+            intent.putExtra("mode", mode)
+            intent.putExtra("date", date)
+            intent.data = Uri.parse("sadhana://widget/mode/$date/$mode")
+            val pending = PendingIntent.getActivity(
+                context,
+                "$date|$mode".hashCode(),
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            views.setOnClickPendingIntent(pillId, pending)
         }
 
         private fun selectedDate(store: KeyValueStore): LocalDate

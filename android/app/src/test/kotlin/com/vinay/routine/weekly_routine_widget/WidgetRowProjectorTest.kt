@@ -18,7 +18,11 @@ class WidgetRowProjectorTest
 
         assertEquals(
             listOf("remaining", "done"),
-            sorted.map { block -> block.rows.first().id },
+            sorted.map(
+                {
+                    block -> block.rows.first().id
+                },
+            ),
         )
     }
 

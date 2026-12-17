@@ -76,11 +76,31 @@ class WidgetActionActivity : Activity()
                 }
                 closeQuietly()
             }
+            "group_done" ->
+            {
+                if (id != null)
+                {
+                    repo.toggleGroupDone(date, id)
+                    ReminderScheduler.rescheduleAll(this)
+                    RoutineWidgetProvider.refreshAll(this)
+                }
+                closeQuietly()
+            }
             "group" ->
             {
                 if (id != null)
                 {
                     repo.toggleExpanded(date, id)
+                    RoutineWidgetProvider.refreshAll(this)
+                }
+                closeQuietly()
+            }
+            "mode" ->
+            {
+                val mode = intent.getStringExtra("mode")
+                if (mode != null && repo.toggleMode(date, mode) != null)
+                {
+                    ReminderScheduler.rescheduleAll(this)
                     RoutineWidgetProvider.refreshAll(this)
                 }
                 closeQuietly()

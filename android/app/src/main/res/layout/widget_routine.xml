@@ -58,15 +58,6 @@
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
-            <ImageView
-                android:id="@+id/widget_add"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/widget_pill_add"
-                android:padding="7dp"
-                android:src="@drawable/ic_add"
-                android:tint="#A5B4FC" />
         </LinearLayout>
 
         <ProgressBar
@@ -160,6 +151,63 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/widget_modes"
+            android:layout_width="match_parent"
+            android:layout_height="30dp"
+            android:layout_marginTop="2dp"
+            android:layout_marginBottom="3dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/widget_mode_fasting"
+                style="@style/WidgetModePill"
+                android:layout_width="0dp"
+                android:layout_weight="1">
+                <ImageView
+                    android:id="@+id/widget_mode_fasting_icon"
+                    style="@style/WidgetModeIcon"
+                    android:src="@drawable/ic_vec_moon" />
+                <TextView
+                    android:id="@+id/widget_mode_fasting_label"
+                    style="@style/WidgetModeLabel"
+                    android:text="Fasting" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/widget_mode_sankashti"
+                style="@style/WidgetModePill"
+                android:layout_width="0dp"
+                android:layout_marginStart="5dp"
+                android:layout_weight="1">
+                <ImageView
+                    android:id="@+id/widget_mode_sankashti_icon"
+                    style="@style/WidgetModeIcon"
+                    android:src="@drawable/ic_vec_temple" />
+                <TextView
+                    android:id="@+id/widget_mode_sankashti_label"
+                    style="@style/WidgetModeLabel"
+                    android:text="Sankashti" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/widget_mode_contest"
+                style="@style/WidgetModePill"
+                android:layout_width="0dp"
+                android:layout_marginStart="5dp"
+                android:layout_weight="1">
+                <ImageView
+                    android:id="@+id/widget_mode_contest_icon"
+                    style="@style/WidgetModeIcon"
+                    android:src="@drawable/ic_vec_trophy" />
+                <TextView
+                    android:id="@+id/widget_mode_contest_label"
+                    style="@style/WidgetModeLabel"
+                    android:text="Contest" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/widget_filters"
             android:layout_width="match_parent"
             android:layout_height="28dp"
@@ -196,6 +244,32 @@
                 android:textColor="#94A3B8"
                 android:textSize="10sp"
                 android:textStyle="bold" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <ImageView
+                android:id="@+id/widget_theme"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/widget_pill_add"
+                android:contentDescription="Widget theme"
+                android:padding="6dp"
+                android:src="@drawable/ic_vec_palette"
+                android:tint="#A5B4FC" />
+
+            <ImageView
+                android:id="@+id/widget_add"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="@drawable/widget_pill_add"
+                android:contentDescription="Add task"
+                android:padding="6dp"
+                android:src="@drawable/ic_add"
+                android:tint="#A5B4FC" />
         </LinearLayout>
 
         <FrameLayout

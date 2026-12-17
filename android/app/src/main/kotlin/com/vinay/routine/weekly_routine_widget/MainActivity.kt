@@ -1,154 +1,267 @@
 package com.vinay.routine.weekly_routine_widget
 
-import android.Manifest
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
-import android.os.Build
-import io.flutter.embedding.android.FlutterActivity
-import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.plugin.common.MethodCall
-import io.flutter.plugin.common.MethodChannel
+import android.graphics.drawable.GradientDrawable
+import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.slider.Slider
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
-class MainActivity : FlutterActivity()
+class MainActivity : AppCompatActivity()
 {
-    private var methodChannel: MethodChannel? = null
-    private var galleryPickerResult: MethodChannel.Result? = null
+    private lateinit var preview: WidgetPreviewView
+    private lateinit var scrimSlider: Slider
+    private lateinit var blurSlider: Slider
+    private var theme = WidgetTheme.initial()
 
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine)
+    private val photoPicker = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    )
     {
-        super.configureFlutterEngine(flutterEngine)
-        val channel = MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            SchemaKeys.NATIVE_CHANNEL,
-        )
-        channel.setMethodCallHandler(
-            object : MethodChannel.MethodCallHandler
+        uri ->
+        if (uri != null)
+        {
+            try
             {
-                override fun onMethodCall(call: MethodCall, result: MethodChannel.Result)
+                theme = importGalleryPhoto(uri)
+                persistTheme()
+                renderStudio()
+            }
+            catch (error: IOException)
+            {
+                Toast.makeText(this, error.message ?: "Photo could not be imported", Toast.LENGTH_LONG)
+                    .show()
+            }
+            catch (error: SecurityException)
+            {
+                Toast.makeText(this, error.message ?: "Photo access was denied", Toast.LENGTH_LONG)
+                    .show()
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?)
+    {
+        super.onCreate(savedInstanceState)
+        val widgetId = intent.getIntExtra(
+            AppWidgetManager.EXTRA_APPWIDGET_ID,
+            AppWidgetManager.INVALID_APPWIDGET_ID,
+        )
+        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID)
+        {
+            setResult(
+                Activity.RESULT_OK,
+                Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId),
+            )
+        }
+        theme = WidgetTheme.read(
+            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
+                .readString(SchemaKeys.KEY_THEME),
+        )
+        buildStudio()
+        renderStudio()
+    }
+
+    private fun buildStudio()
+    {
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this)
+        content.orientation = LinearLayout.VERTICAL
+        val padding = dp(20)
+        content.setPadding(padding, padding, padding, padding)
+
+        content.addView(
+            label("Widget Theme & Photo Studio", 24f, true),
+            matchWrap(),
+        )
+        content.addView(
+            label("Live 4×4 preview", 14f, false),
+            matchWrap(top = 12),
+        )
+        preview = WidgetPreviewView(this)
+        content.addView(preview, LinearLayout.LayoutParams(matchWidth(), dp(300)))
+
+        content.addView(label("Curated themes", 18f, true), matchWrap(top = 20))
+        val themes = ThemeCatalog.curatedThemes
+        var index = 0
+        while (index < themes.size)
+        {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.weightSum = 2f
+            val first = themes[index]
+            row.addView(themeCard(first), weightedCardParams())
+            if (index + 1 < themes.size)
+            {
+                row.addView(themeCard(themes[index + 1]), weightedCardParams())
+            }
+            else
+            {
+                row.addView(View(this), weightedCardParams())
+            }
+            content.addView(row, matchWrap(top = 8))
+            index += 2
+        }
+
+        val choosePhoto = MaterialButton(this)
+        choosePhoto.text = "Choose Gallery Photo"
+        choosePhoto.setOnClickListener(
+            {
+                photoPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
+            },
+        )
+        content.addView(choosePhoto, matchWrap(top = 20))
+
+        content.addView(label("Photo Scrim Contrast", 15f, true), matchWrap(top = 12))
+        scrimSlider = slider(
+            WidgetTheme.MIN_SCRIM_OPACITY * 100f,
+            WidgetTheme.MAX_SCRIM_OPACITY * 100f,
+            theme.scrimOpacity * 100f,
+            1f,
+        )
+        scrimSlider.addOnChangeListener(
+            {
+                _, value, fromUser ->
+                if (fromUser)
                 {
-                    handleNativeCall(call, result)
+                    theme = theme.withScrimOpacity(value / 100f)
+                    persistTheme()
+                    renderStudio()
                 }
             },
         )
-        methodChannel = channel
+        content.addView(scrimSlider, matchWrap())
+
+        content.addView(label("Widget Glass Blur", 15f, true), matchWrap(top = 8))
+        blurSlider = slider(
+            WidgetTheme.MIN_BLUR_RADIUS.toFloat(),
+            WidgetTheme.MAX_BLUR_RADIUS.toFloat(),
+            theme.blurRadius.toFloat(),
+            1f,
+        )
+        blurSlider.addOnChangeListener(
+            {
+                _, value, fromUser ->
+                if (fromUser)
+                {
+                    theme = theme.withBlurRadius(value.toInt())
+                    persistTheme()
+                    renderStudio()
+                }
+            },
+        )
+        content.addView(blurSlider, matchWrap())
+
+        val removePhoto = MaterialButton(this)
+        removePhoto.text = "Remove Photo"
+        removePhoto.setOnClickListener(
+            {
+                removeGalleryPhoto()
+            },
+        )
+        content.addView(removePhoto, matchWrap(top = 8))
+
+        scroll.addView(content)
+        setContentView(scroll)
     }
 
-    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine)
+    private fun themeCard(palette: ThemePalette): MaterialCardView
     {
-        methodChannel?.setMethodCallHandler(null)
-        methodChannel = null
-        super.cleanUpFlutterEngine(flutterEngine)
-    }
-
-    private fun handleNativeCall(call: MethodCall, result: MethodChannel.Result)
-    {
-        when (call.method)
-        {
-            SchemaKeys.METHOD_RESCHEDULE ->
+        val card = MaterialCardView(this)
+        card.radius = dp(14).toFloat()
+        card.cardElevation = dp(2).toFloat()
+        card.setCardBackgroundColor(palette.surface)
+        val layout = LinearLayout(this)
+        layout.gravity = android.view.Gravity.CENTER_VERTICAL
+        layout.orientation = LinearLayout.HORIZONTAL
+        layout.setPadding(dp(10), 0, dp(8), 0)
+        val swatch = View(this)
+        val swatchBackground = GradientDrawable()
+        swatchBackground.shape = GradientDrawable.OVAL
+        swatchBackground.setColor(palette.accent)
+        swatch.background = swatchBackground
+        layout.addView(
+            swatch,
+            LinearLayout.LayoutParams(dp(8), dp(32)),
+        )
+        val title = TextView(this)
+        title.text = palette.name
+        title.setTextColor(palette.text)
+        title.textSize = 12f
+        title.setPadding(dp(8), 0, 0, 0)
+        layout.addView(title, LinearLayout.LayoutParams(0, matchHeight(), 1f))
+        card.addView(layout)
+        card.setOnClickListener(
             {
-                ReminderScheduler.rescheduleAll(applicationContext)
-                result.success(null)
-            }
-            SchemaKeys.METHOD_REQUEST_PERMISSIONS ->
-            {
-                if (Build.VERSION.SDK_INT >= 33 &&
-                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                theme = WidgetTheme(
+                    themeId = palette.id,
+                    palette = palette,
+                    scrimOpacity = theme.scrimOpacity,
+                    blurRadius = theme.blurRadius,
                 )
-                {
-                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-                }
-                result.success(null)
-            }
-            SchemaKeys.METHOD_PICK_GALLERY_PHOTO ->
-            {
-                if (galleryPickerResult != null)
-                {
-                    result.error("picker_busy", "A photo picker is already open", null)
-                    return
-                }
-                galleryPickerResult = result
-                val picker = Intent(Intent.ACTION_OPEN_DOCUMENT)
-                picker.addCategory(Intent.CATEGORY_OPENABLE)
-                picker.type = "image/*"
-                try
-                {
-                    @Suppress("DEPRECATION")
-                    startActivityForResult(picker, REQ_GALLERY_PICK)
-                }
-                catch (error: ActivityNotFoundException)
-                {
-                    galleryPickerResult = null
-                    result.error(
-                        "photo_picker_unavailable",
-                        error.message,
-                        null,
-                    )
-                }
-            }
-            SchemaKeys.METHOD_DELETE_GALLERY_PHOTO ->
-            {
-                val args = call.arguments as? Map<*, *>
-                val photoPath = args?.get("photoPath") as? String
-                val widgetPhotoPath = args?.get("widgetPhotoPath") as? String
-                if (photoPath == null || widgetPhotoPath == null)
-                {
-                    result.error("invalid_photo_paths", "Photo paths are required", null)
-                    return
-                }
-                try
-                {
-                    deleteGalleryPhoto(photoPath, widgetPhotoPath)
-                    result.success(null)
-                }
-                catch (error: Exception)
-                {
-                    result.error("photo_delete_failed", error.message, null)
-                }
-            }
-            else ->
-            {
-                result.notImplemented()
-            }
-        }
+                persistTheme()
+                renderStudio()
+            },
+        )
+        return card
     }
 
-    @Suppress("DEPRECATION")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?)
+    private fun label(text: String, size: Float, bold: Boolean): TextView
     {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_GALLERY_PICK)
+        val view = TextView(this)
+        view.text = text
+        view.textSize = size
+        view.setTextColor(ContextCompat.getColor(this, R.color.studio_text))
+        if (bold)
         {
-            finishGalleryPick(if (resultCode == RESULT_OK) data?.data else null)
+            view.setTypeface(view.typeface, android.graphics.Typeface.BOLD)
         }
+        return view
     }
 
-    private fun finishGalleryPick(uri: Uri?)
+    private fun slider(from: Float, to: Float, value: Float, step: Float): Slider
     {
-        val result = galleryPickerResult ?: return
-        galleryPickerResult = null
-        if (uri == null)
-        {
-            result.success(null)
-            return
-        }
-        try
-        {
-            result.success(importGalleryPhoto(uri))
-        }
-        catch (error: Exception)
-        {
-            result.error("photo_import_failed", error.message, null)
-        }
+        val slider = Slider(this)
+        slider.valueFrom = from
+        slider.valueTo = to
+        slider.stepSize = step
+        slider.value = value.coerceIn(from, to)
+        return slider
     }
 
-    private fun importGalleryPhoto(uri: Uri): Map<String, String>
+    private fun persistTheme()
+    {
+        SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
+            .writeString(SchemaKeys.KEY_THEME, theme.toJson())
+        RoutineWidgetProvider.refreshAll(this)
+    }
+
+    private fun renderStudio()
+    {
+        scrimSlider.value = theme.scrimOpacity * 100f
+        blurSlider.value = theme.blurRadius.toFloat()
+        preview.update(theme, WidgetPhotoRenderer.render(theme))
+    }
+
+    private fun importGalleryPhoto(uri: android.net.Uri): WidgetTheme
     {
         val directory = File(filesDir, "theme")
         if (!directory.exists() && !directory.mkdirs())
@@ -160,18 +273,25 @@ class MainActivity : FlutterActivity()
         val widgetPhoto = File(directory, "widget_$suffix.jpg")
         val input = contentResolver.openInputStream(uri)
             ?: throw IOException("Could not read the selected photo")
-        input.use(
-            {
-                source ->
-                photo.outputStream().use(
-                    {
-                        target ->
-                        source.copyTo(target)
-                    },
-                )
-            },
-        )
-
+        try
+        {
+            input.use(
+                {
+                    source ->
+                    photo.outputStream().use(
+                        {
+                            target ->
+                            source.copyTo(target)
+                        },
+                    )
+                },
+            )
+        }
+        catch (error: IOException)
+        {
+            photo.delete()
+            throw error
+        }
         val bounds = BitmapFactory.Options()
         bounds.inJustDecodeBounds = true
         BitmapFactory.decodeFile(photo.absolutePath, bounds)
@@ -181,9 +301,7 @@ class MainActivity : FlutterActivity()
             throw IOException("The selected file is not a supported image")
         }
         var sampleSize = 1
-        while (bounds.outWidth / sampleSize > 640 ||
-            bounds.outHeight / sampleSize > 640
-        )
+        while (bounds.outWidth / sampleSize > 640 || bounds.outHeight / sampleSize > 640)
         {
             sampleSize *= 2
         }
@@ -195,8 +313,10 @@ class MainActivity : FlutterActivity()
             photo.delete()
             throw IOException("Could not decode the selected photo")
         }
+        val palette: ThemePalette
         try
         {
+            palette = ThemeCatalog.photoPaletteFromBitmap(bitmap)
             FileOutputStream(widgetPhoto).use(
                 {
                     output ->
@@ -207,35 +327,90 @@ class MainActivity : FlutterActivity()
                 },
             )
         }
+        catch (error: IOException)
+        {
+            photo.delete()
+            widgetPhoto.delete()
+            throw error
+        }
         finally
         {
             bitmap.recycle()
         }
-        return mapOf(
-            "photoPath" to photo.absolutePath,
-            "widgetPhotoPath" to widgetPhoto.absolutePath,
+        return WidgetTheme(
+            themeId = WidgetTheme.GALLERY_THEME_ID,
+            palette = palette,
+            photoPath = photo.absolutePath,
+            widgetPhotoPath = widgetPhoto.absolutePath,
+            scrimOpacity = theme.scrimOpacity,
+            blurRadius = theme.blurRadius,
         )
     }
 
-    private fun deleteGalleryPhoto(photoPath: String, widgetPhotoPath: String)
+    private fun removeGalleryPhoto()
     {
+        val paths = listOfNotNull(theme.photoPath, theme.widgetPhotoPath)
         val directory = File(filesDir, "theme").canonicalFile
-        for (path in listOf(photoPath, widgetPhotoPath))
+        for (path in paths)
         {
-            val file = File(path).canonicalFile
-            if (file.parentFile != directory)
+            try
             {
-                throw SecurityException("Photo path is outside app storage")
+                val file = File(path).canonicalFile
+                if (file.parentFile == directory && file.exists() && !file.delete())
+                {
+                    throw IOException("Could not delete a stored photo")
+                }
             }
-            if (file.exists() && !file.delete())
+            catch (error: IOException)
             {
-                throw IOException("Could not delete a stored photo")
+                Toast.makeText(this, error.message, Toast.LENGTH_LONG).show()
+                return
             }
         }
+        val palette = if (theme.themeId == WidgetTheme.GALLERY_THEME_ID)
+        {
+            ThemeCatalog.curatedThemes.first()
+        }
+        else
+        {
+            theme.palette
+        }
+        theme = WidgetTheme(
+            themeId = palette.id,
+            palette = palette,
+            scrimOpacity = theme.scrimOpacity,
+            blurRadius = theme.blurRadius,
+        )
+        persistTheme()
+        renderStudio()
     }
 
-    companion object
+    private fun dp(value: Int): Int
     {
-        private const val REQ_GALLERY_PICK = 204
+        return (value * resources.displayMetrics.density).toInt()
+    }
+
+    private fun matchWidth(): Int
+    {
+        return LinearLayout.LayoutParams.MATCH_PARENT
+    }
+
+    private fun matchHeight(): Int
+    {
+        return LinearLayout.LayoutParams.MATCH_PARENT
+    }
+
+    private fun matchWrap(top: Int = 0): LinearLayout.LayoutParams
+    {
+        val params = LinearLayout.LayoutParams(matchWidth(), LinearLayout.LayoutParams.WRAP_CONTENT)
+        params.topMargin = dp(top)
+        return params
+    }
+
+    private fun weightedCardParams(): LinearLayout.LayoutParams
+    {
+        val params = LinearLayout.LayoutParams(0, dp(56), 1f)
+        params.marginEnd = dp(8)
+        return params
     }
 }

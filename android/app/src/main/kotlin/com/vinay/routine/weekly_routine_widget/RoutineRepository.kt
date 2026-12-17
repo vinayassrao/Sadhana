@@ -3,6 +3,7 @@ package com.vinay.routine.weekly_routine_widget
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
 
 class RoutineRepository(private val store: KeyValueStore)
 {
@@ -73,7 +74,111 @@ class RoutineRepository(private val store: KeyValueStore)
 
     fun planFor(date: String): JSONArray
     {
-        return readObject(SchemaKeys.KEY_PLAN).optJSONArray(date) ?: JSONArray()
+        val all = readObject(SchemaKeys.KEY_PLAN)
+        val cached = all.optJSONArray(date)
+        if (cached != null)
+        {
+            return cached
+        }
+        if (!InputSanitizer.isValidDateKey(date))
+        {
+            return JSONArray()
+        }
+        val generated = RoutineSchedule.buildPlan(
+            LocalDate.parse(date),
+            metaFor(date),
+            readObject(SchemaKeys.KEY_CUSTOM).optJSONArray(date),
+        )
+        all.put(date, generated)
+        store.writeString(SchemaKeys.KEY_PLAN, all.toString())
+        return generated
+    }
+
+    fun metaFor(date: String): DayMeta
+    {
+        val value = readObject(SchemaKeys.KEY_META).optJSONObject(date)
+        return DayMeta(
+            fasting = value?.optBoolean("fasting") == true,
+            contest = value?.optBoolean("contest") == true,
+            sankashti = value?.optBoolean("sankashti") == true,
+        )
+    }
+
+    fun toggleMode(date: String, mode: String): Boolean?
+    {
+        if (!InputSanitizer.isValidDateKey(date) ||
+            mode !in setOf("fasting", "sankashti", "contest")
+        )
+        {
+            return null
+        }
+        val all = readObject(SchemaKeys.KEY_META)
+        val day = all.optJSONObject(date) ?: JSONObject()
+        val enabled = !day.optBoolean(mode)
+        day.put(mode, enabled)
+        if (day.optBoolean("fasting") || day.optBoolean("contest") ||
+            day.optBoolean("sankashti")
+        )
+        {
+            all.put(date, day)
+        }
+        else
+        {
+            all.remove(date)
+        }
+        store.writeString(SchemaKeys.KEY_META, all.toString())
+        rebuildPlan(date)
+        return enabled
+    }
+
+    private fun rebuildPlan(date: String)
+    {
+        val all = readObject(SchemaKeys.KEY_PLAN)
+        all.put(
+            date,
+            RoutineSchedule.buildPlan(
+                LocalDate.parse(date),
+                metaFor(date),
+                readObject(SchemaKeys.KEY_CUSTOM).optJSONArray(date),
+            ),
+        )
+        store.writeString(SchemaKeys.KEY_PLAN, all.toString())
+    }
+
+    fun toggleGroupDone(date: String, id: String)
+    {
+        val subIds = groupSubTaskIds(date, id) ?: return
+        val all = readObject(SchemaKeys.KEY_DONE)
+        val set = extractDoneSet(all, date)
+        val complete = subIds.isNotEmpty() && subIds.all(
+            {
+                subId -> subId.isNotEmpty() && set.contains(subId)
+            },
+        )
+        if (complete)
+        {
+            set.removeAll(subIds)
+        }
+        else
+        {
+            set.remove(id)
+            set.addAll(
+                subIds.filter(
+                    {
+                        subId -> subId.isNotEmpty()
+                    },
+                ),
+            )
+        }
+        if (set.isEmpty())
+        {
+            all.remove(date)
+        }
+        else
+        {
+            all.put(date, JSONArray(set.toList()))
+        }
+        store.writeString(SchemaKeys.KEY_DONE, all.toString())
     }
 
     fun allReminders(): JSONObject
@@ -269,6 +374,7 @@ class RoutineRepository(private val store: KeyValueStore)
         dayCustom.put(customEntry)
         customAll.put(date, dayCustom)
 
+        planFor(date)
         val planAll = readObject(SchemaKeys.KEY_PLAN)
         val dayPlan = planAll.optJSONArray(date) ?: JSONArray()
         val planEntry = JSONObject()

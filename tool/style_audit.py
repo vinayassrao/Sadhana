@@ -11,9 +11,6 @@ DOC_COMMENT_RE = re.compile(r"^\s*(?:///|/\*\*)")
 SINGLE_LINE_FLOW_RE = re.compile(
     r"\b(?:if|else|for|while|switch|when|try|catch|finally)\b.*\{.*\}"
 )
-DART_POSTFIX_BANG_RE = re.compile(r"([A-Za-z0-9_]+|\)|\])!(?!=)")
-
-
 def strip_strings_and_line_comment(line: str) -> tuple[str, str | None]:
     out = []
     i = 0
@@ -91,24 +88,19 @@ def audit_file(path: pathlib.Path, is_prod: bool) -> list[str]:
         if is_prod:
             if is_kotlin and "!!" in stripped:
                 errors.append(f"{loc}: Kotlin '!!' non-null assertion forbidden")
-            if not is_kotlin:
-                for match in DART_POSTFIX_BANG_RE.finditer(stripped):
-                    if match.group(1) != "is":
-                        errors.append(f"{loc}: Dart postfix '!' force-unwrap forbidden")
-                        break
 
     return errors
 
 
 def main() -> int:
     targets: list[tuple[pathlib.Path, bool]] = []
-    for p in sorted((ROOT / "lib").rglob("*.dart")):
-        targets.append((p, True))
-    for p in sorted((ROOT / "test").rglob("*.dart")):
-        targets.append((p, False))
-    kt_root = ROOT / "android" / "app" / "src" / "main" / "kotlin"
-    for p in sorted(kt_root.rglob("*.kt")):
-        targets.append((p, True))
+    source_roots = (
+        ROOT / "android" / "app" / "src" / "main" / "kotlin",
+        ROOT / "android" / "app" / "src" / "test" / "kotlin",
+    )
+    for source_root in source_roots:
+        for p in sorted(source_root.rglob("*.kt")):
+            targets.append((p, True))
 
     if not targets:
         print("ERROR: no source files found to audit", file=sys.stderr)
@@ -124,7 +116,7 @@ def main() -> int:
         print(f"\nFAILED: {len(all_errors)} style/safety violation(s) found.", file=sys.stderr)
         return 1
 
-    print(f"OK: audited {len(targets)} source files — 0 Allman, panic, or comment violations.")
+    print(f"OK: audited {len(targets)} Kotlin source files - 0 style or comment violations.")
     return 0
 
 
