@@ -1,0 +1,306 @@
+package com.vinay.routine.weekly_routine_widget
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+class RoutineRepository(private val store: KeyValueStore)
+{
+    private fun readObject(key: String): JSONObject
+    {
+        val raw = store.readString(key)
+        if (raw.isNullOrEmpty())
+        {
+            return JSONObject()
+        }
+        return try
+        {
+            JSONObject(raw)
+        }
+        catch (_: Exception)
+        {
+            JSONObject()
+        }
+    }
+
+    fun expandedSet(): MutableSet<String>
+    {
+        val out = LinkedHashSet<String>()
+        val raw = store.readString(SchemaKeys.KEY_EXPANDED)
+        if (raw.isNullOrEmpty())
+        {
+            return out
+        }
+        try
+        {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length())
+            {
+                val value = arr.optString(i)
+                if (value.isNotEmpty())
+                {
+                    out.add(value)
+                }
+            }
+        }
+        catch (_: Exception)
+        {
+            return out
+        }
+        return out
+    }
+
+    fun doneSetFor(date: String): MutableSet<String>
+    {
+        val all = readObject(SchemaKeys.KEY_DONE)
+        return extractDoneSet(all, date)
+    }
+
+    private fun extractDoneSet(all: JSONObject, date: String): MutableSet<String>
+    {
+        val out = LinkedHashSet<String>()
+        val arr = all.optJSONArray(date) ?: return out
+        for (i in 0 until arr.length())
+        {
+            val value = arr.optString(i)
+            if (value.isNotEmpty())
+            {
+                out.add(value)
+            }
+        }
+        return out
+    }
+
+    fun planFor(date: String): JSONArray
+    {
+        return readObject(SchemaKeys.KEY_PLAN).optJSONArray(date) ?: JSONArray()
+    }
+
+    fun allReminders(): JSONObject
+    {
+        return readObject(SchemaKeys.KEY_REMINDERS)
+    }
+
+    fun reminderFor(date: String, id: String): ReminderSpec?
+    {
+        val raw = allReminders().optJSONObject(date)?.optString(id)
+        return ReminderCodec.parse(raw)
+    }
+
+    fun setReminder(date: String, id: String, time: String?, enabled: Boolean)
+    {
+        if (!InputSanitizer.isValidDateKey(date) || id.isEmpty())
+        {
+            return
+        }
+        val all = allReminders()
+        val day = all.optJSONObject(date) ?: JSONObject()
+        if (time.isNullOrEmpty())
+        {
+            day.remove(id)
+        }
+        else
+        {
+            val encoded = ReminderCodec.encode(time, enabled) ?: return
+            day.put(id, encoded)
+        }
+        if (day.length() == 0)
+        {
+            all.remove(date)
+        }
+        else
+        {
+            all.put(date, day)
+        }
+        store.writeString(SchemaKeys.KEY_REMINDERS, all.toString())
+    }
+
+    fun isDone(date: String, id: String): Boolean
+    {
+        return doneSetFor(date).contains(id)
+    }
+
+    fun titleFor(date: String, id: String): String?
+    {
+        val plan = planFor(date)
+        for (i in 0 until plan.length())
+        {
+            val item = plan.optJSONObject(i) ?: continue
+            if (item.optString("id") == id)
+            {
+                val title = item.optString("title")
+                return if (title.isEmpty()) null else title
+            }
+            val subs = item.optJSONArray("subs") ?: continue
+            for (j in 0 until subs.length())
+            {
+                val sub = subs.optJSONObject(j) ?: continue
+                if (sub.optString("id") == id)
+                {
+                    val subTitle = sub.optString("title")
+                    return if (subTitle.isEmpty()) null else subTitle
+                }
+            }
+        }
+        return null
+    }
+
+    fun toggleDone(date: String, id: String)
+    {
+        if (!InputSanitizer.isValidDateKey(date) || id.isEmpty())
+        {
+            return
+        }
+        val all = readObject(SchemaKeys.KEY_DONE)
+        val set = extractDoneSet(all, date)
+        if (!set.remove(id))
+        {
+            set.add(id)
+        }
+        if (set.isEmpty())
+        {
+            all.remove(date)
+        }
+        else
+        {
+            all.put(date, JSONArray(set.toList()))
+        }
+        store.writeString(SchemaKeys.KEY_DONE, all.toString())
+    }
+
+    fun markDone(date: String, id: String)
+    {
+        if (!InputSanitizer.isValidDateKey(date) || id.isEmpty())
+        {
+            return
+        }
+        val all = readObject(SchemaKeys.KEY_DONE)
+        val set = extractDoneSet(all, date)
+        set.add(id)
+        all.put(date, JSONArray(set.toList()))
+        store.writeString(SchemaKeys.KEY_DONE, all.toString())
+    }
+
+    fun toggleExpanded(date: String, id: String)
+    {
+        if (!InputSanitizer.isValidDateKey(date) || id.isEmpty())
+        {
+            return
+        }
+        val set = expandedSet()
+        val key = "$date|$id"
+        if (!set.remove(key))
+        {
+            set.add(key)
+        }
+        store.writeString(SchemaKeys.KEY_EXPANDED, JSONArray(set.toList()).toString())
+    }
+
+    fun addCustom(date: String, rawTitle: String, isList: Boolean)
+    {
+        val cleanTitle = InputSanitizer.sanitizeTitle(rawTitle) ?: return
+        if (!InputSanitizer.isValidDateKey(date))
+        {
+            return
+        }
+        val id = "c_${System.currentTimeMillis()}"
+
+        val customAll = readObject(SchemaKeys.KEY_CUSTOM)
+        val dayCustom = customAll.optJSONArray(date) ?: JSONArray()
+        val customEntry = JSONObject()
+        customEntry.put("id", id)
+        customEntry.put("title", cleanTitle)
+        customEntry.put("isList", isList)
+        customEntry.put("subs", JSONArray())
+        dayCustom.put(customEntry)
+        customAll.put(date, dayCustom)
+
+        val planAll = readObject(SchemaKeys.KEY_PLAN)
+        val dayPlan = planAll.optJSONArray(date) ?: JSONArray()
+        val planEntry = JSONObject()
+        planEntry.put("id", id)
+        planEntry.put("time", if (isList) "My List" else "My Task")
+        planEntry.put("title", cleanTitle)
+        planEntry.put("sacred", false)
+        planEntry.put("custom", true)
+        if (isList)
+        {
+            planEntry.put("subs", JSONArray())
+        }
+        dayPlan.put(planEntry)
+        planAll.put(date, dayPlan)
+
+        store.writeString(SchemaKeys.KEY_CUSTOM, customAll.toString())
+        store.writeString(SchemaKeys.KEY_PLAN, planAll.toString())
+        if (isList)
+        {
+            val expanded = expandedSet()
+            expanded.add("$date|$id")
+            store.writeString(SchemaKeys.KEY_EXPANDED, JSONArray(expanded.toList()).toString())
+        }
+    }
+
+    fun addSub(date: String, parentId: String, rawTitle: String)
+    {
+        val cleanTitle = InputSanitizer.sanitizeTitle(rawTitle) ?: return
+        if (!InputSanitizer.isValidDateKey(date) || parentId.isEmpty())
+        {
+            return
+        }
+        val subId = "${parentId}_${System.currentTimeMillis()}"
+
+        val customAll = readObject(SchemaKeys.KEY_CUSTOM)
+        val dayCustom = customAll.optJSONArray(date)
+        if (dayCustom != null && appendSubToEntries(dayCustom, parentId, subId, cleanTitle))
+        {
+            customAll.put(date, dayCustom)
+            store.writeString(SchemaKeys.KEY_CUSTOM, customAll.toString())
+        }
+
+        val planAll = readObject(SchemaKeys.KEY_PLAN)
+        val dayPlan = planAll.optJSONArray(date)
+        if (dayPlan != null && appendSubToEntries(dayPlan, parentId, subId, cleanTitle))
+        {
+            planAll.put(date, dayPlan)
+            store.writeString(SchemaKeys.KEY_PLAN, planAll.toString())
+        }
+    }
+
+    private fun appendSubToEntries(
+        entries: JSONArray,
+        parentId: String,
+        subId: String,
+        cleanTitle: String,
+    ): Boolean
+    {
+        for (i in 0 until entries.length())
+        {
+            val entry = entries.optJSONObject(i) ?: continue
+            if (entry.optString("id") == parentId)
+            {
+                var subs = entry.optJSONArray("subs")
+                if (subs == null)
+                {
+                    subs = JSONArray()
+                    entry.put("subs", subs)
+                }
+                val subObj = JSONObject()
+                subObj.put("id", subId)
+                subObj.put("title", cleanTitle)
+                subs.put(subObj)
+                return true
+            }
+        }
+        return false
+    }
+
+    companion object
+    {
+        fun create(context: Context): RoutineRepository
+        {
+            return RoutineRepository(
+                SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME),
+            )
+        }
+    }
+}

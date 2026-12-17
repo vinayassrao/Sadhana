@@ -1,0 +1,174 @@
+package com.vinay.routine.weekly_routine_widget
+
+data class WidgetRow(
+    val kind: Int,
+    val id: String,
+    val date: String,
+    val title: String,
+    val tag: String,
+    val checked: Boolean,
+    val sacred: Boolean,
+    val remindTime: String? = null,
+    val remindOn: Boolean = false,
+)
+
+object WidgetRowProjector
+{
+    const val ROW_SIMPLE = 0
+    const val ROW_GROUP = 1
+    const val ROW_SUB = 2
+    const val ROW_ADD_SUB = 3
+
+    // Counts leaf tasks only, matching Dart countProgress
+    fun progress(repo: RoutineRepository, date: String): Pair<Int, Int>
+    {
+        val plan = repo.planFor(date)
+        val done = repo.doneSetFor(date)
+        var completed = 0
+        var total = 0
+        for (i in 0 until plan.length())
+        {
+            val item = plan.optJSONObject(i) ?: continue
+            val subs = item.optJSONArray("subs")
+            if (subs == null)
+            {
+                val id = item.optString("id")
+                if (id.isNotEmpty())
+                {
+                    total += 1
+                    if (done.contains(id))
+                    {
+                        completed += 1
+                    }
+                }
+            }
+            else
+            {
+                for (j in 0 until subs.length())
+                {
+                    val sub = subs.optJSONObject(j) ?: continue
+                    val subId = sub.optString("id")
+                    if (subId.isNotEmpty())
+                    {
+                        total += 1
+                        if (done.contains(subId))
+                        {
+                            completed += 1
+                        }
+                    }
+                }
+            }
+        }
+        return Pair(completed, total)
+    }
+
+    fun rows(repo: RoutineRepository, date: String): List<WidgetRow>
+    {
+        val plan = repo.planFor(date)
+        val done = repo.doneSetFor(date)
+        val expanded = repo.expandedSet()
+        val dayReminders = repo.allReminders().optJSONObject(date)
+        val out = ArrayList<WidgetRow>()
+
+        for (i in 0 until plan.length())
+        {
+            val item = plan.optJSONObject(i) ?: continue
+            val id = item.optString("id")
+            val title = item.optString("title")
+            if (id.isEmpty() || title.isEmpty())
+            {
+                continue
+            }
+            val sacred = item.optBoolean("sacred")
+            val custom = item.optBoolean("custom")
+            val subs = item.optJSONArray("subs")
+            val rem = ReminderCodec.parse(dayReminders?.optString(id))
+
+            if (subs == null)
+            {
+                out.add(
+                    WidgetRow(
+                        kind = ROW_SIMPLE,
+                        id = id,
+                        date = date,
+                        title = title,
+                        tag = "",
+                        checked = done.contains(id),
+                        sacred = sacred,
+                        remindTime = rem?.time,
+                        remindOn = rem?.enabled == true,
+                    ),
+                )
+                continue
+            }
+
+            var doneCount = 0
+            for (j in 0 until subs.length())
+            {
+                val sub = subs.optJSONObject(j) ?: continue
+                if (done.contains(sub.optString("id")))
+                {
+                    doneCount += 1
+                }
+            }
+
+            val isOpen = expanded.contains("$date|$id")
+            out.add(
+                WidgetRow(
+                    kind = ROW_GROUP,
+                    id = id,
+                    date = date,
+                    title = title,
+                    tag = "$doneCount/${subs.length()}",
+                    checked = isOpen,
+                    sacred = sacred,
+                    remindTime = rem?.time,
+                    remindOn = rem?.enabled == true,
+                ),
+            )
+
+            if (isOpen)
+            {
+                for (j in 0 until subs.length())
+                {
+                    val sub = subs.optJSONObject(j) ?: continue
+                    val subId = sub.optString("id")
+                    val subTitle = sub.optString("title")
+                    if (subId.isEmpty() || subTitle.isEmpty())
+                    {
+                        continue
+                    }
+                    val subRem = ReminderCodec.parse(dayReminders?.optString(subId))
+                    out.add(
+                        WidgetRow(
+                            kind = ROW_SUB,
+                            id = subId,
+                            date = date,
+                            title = subTitle,
+                            tag = "",
+                            checked = done.contains(subId),
+                            sacred = sacred,
+                            remindTime = subRem?.time,
+                            remindOn = subRem?.enabled == true,
+                        ),
+                    )
+                }
+                if (custom)
+                {
+                    out.add(
+                        WidgetRow(
+                            kind = ROW_ADD_SUB,
+                            id = id,
+                            date = date,
+                            title = "Add item to $title",
+                            tag = "",
+                            checked = false,
+                            sacred = false,
+                        ),
+                    )
+                }
+            }
+        }
+        return out
+    }
+}
