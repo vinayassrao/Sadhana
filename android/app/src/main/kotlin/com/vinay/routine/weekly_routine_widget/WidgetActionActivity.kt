@@ -21,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.TimePicker
 import android.widget.TextView
 import java.util.Calendar
+import java.time.LocalDate
 
 // Transparent trampoline so widget taps toggle or show dialogs over the home screen
 class WidgetActionActivity : Activity()
@@ -58,6 +59,10 @@ class WidgetActionActivity : Activity()
                 {
                     store.writeString(SchemaKeys.KEY_WIDGET_DATE, rawDate)
                 }
+                store.writeString(
+                    SchemaKeys.KEY_WIDGET_LAST_TODAY,
+                    LocalDate.now().toString(),
+                )
                 RoutineWidgetProvider.refreshInteractive(this)
             }
             closeQuietly()

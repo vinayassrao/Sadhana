@@ -62,6 +62,10 @@ class RoutineWidgetProvider : AppWidgetProvider()
                     {
                         store.writeString(SchemaKeys.KEY_WIDGET_DATE, date)
                     }
+                    store.writeString(
+                        SchemaKeys.KEY_WIDGET_LAST_TODAY,
+                        LocalDate.now().format(DATE_KEY_FORMAT),
+                    )
                     refreshInteractive(context)
                 }
             }
@@ -598,21 +602,32 @@ class RoutineWidgetProvider : AppWidgetProvider()
             return styled
         }
 
-        private fun selectedDate(store: KeyValueStore): LocalDate
+        internal fun selectedDateForCurrentWeek(
+            store: KeyValueStore,
+            today: LocalDate = LocalDate.now(),
+        ): LocalDate
         {
-            val raw = store.readString(SchemaKeys.KEY_WIDGET_DATE)
-            if (InputSanitizer.isValidDateKey(raw) && raw != null)
+            val todayKey = today.format(DATE_KEY_FORMAT)
+            val lastToday = store.readString(SchemaKeys.KEY_WIDGET_LAST_TODAY)
+            if (lastToday != todayKey)
             {
-                return LocalDate.parse(raw, DATE_KEY_FORMAT)
+                store.writeString(SchemaKeys.KEY_WIDGET_LAST_TODAY, todayKey)
+                store.writeString(SchemaKeys.KEY_WIDGET_DATE, todayKey)
+                return today
             }
-            return LocalDate.now()
-        }
 
-        private fun selectedDateForCurrentWeek(store: KeyValueStore): LocalDate
-        {
-            val today = LocalDate.now()
             val currentWeekStart = WidgetWeekRange.start(today)
-            val savedSelection = selectedDate(store)
+            val rawSelection = store.readString(SchemaKeys.KEY_WIDGET_DATE)
+            val savedSelection = if (InputSanitizer.isValidDateKey(rawSelection) &&
+                rawSelection != null
+            )
+            {
+                LocalDate.parse(rawSelection, DATE_KEY_FORMAT)
+            }
+            else
+            {
+                today
+            }
             val selected = if (savedSelection.isBefore(currentWeekStart) ||
                 savedSelection.isAfter(currentWeekStart.plusDays(6))
             )

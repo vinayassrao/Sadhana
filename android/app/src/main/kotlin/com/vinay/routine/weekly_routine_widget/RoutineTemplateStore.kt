@@ -6,21 +6,68 @@ import org.json.JSONObject
 
 class RoutineTemplateStore(private val store: KeyValueStore)
 {
-    fun readTemplate(): RoutineTemplate
+    fun loadTemplate(): RoutineTemplate
     {
         val raw = store.readString(KEY_ROUTINE_TEMPLATE)
         if (raw.isNullOrBlank())
         {
             return resetToDefault()
         }
-        return try
+        val template = try
         {
             fromJson(JSONObject(raw))
         }
         catch (_: JSONException)
         {
-            resetToDefault()
+            return resetToDefault()
         }
+        val migratedTasks = ArrayList<TemplateTask>(template.tasks.size)
+        var changed = false
+        for (task in template.tasks)
+        {
+            val migratedSymbol = when
+            {
+                task.id == "special_sloka" && task.symbolKey == "mala" -> "diya"
+                task.id == "daytime" && task.title == "Game from Scratch" &&
+                    task.symbolKey == "rocket" -> "game"
+                else -> task.symbolKey
+            }
+            if (migratedSymbol != task.symbolKey)
+            {
+                changed = true
+                migratedTasks.add(
+                    TemplateTask(
+                        id = task.id,
+                        title = task.title,
+                        subtitle = task.subtitle,
+                        timeLabel = task.timeLabel,
+                        symbolKey = migratedSymbol,
+                        daysOfWeek = task.daysOfWeek,
+                        sacred = task.sacred,
+                        modeRule = task.modeRule,
+                        modeId = task.modeId,
+                        subs = task.subs,
+                        detail = task.detail,
+                    ),
+                )
+            }
+            else
+            {
+                migratedTasks.add(task)
+            }
+        }
+        if (!changed)
+        {
+            return template
+        }
+        val migratedTemplate = template.copy(tasks = migratedTasks)
+        saveTemplate(migratedTemplate)
+        return migratedTemplate
+    }
+
+    fun readTemplate(): RoutineTemplate
+    {
+        return loadTemplate()
     }
 
     fun saveTemplate(template: RoutineTemplate)
@@ -240,7 +287,7 @@ class RoutineTemplateStore(private val store: KeyValueStore)
                     title = "Game from Scratch",
                     subtitle = "Daytime",
                     timeLabel = "Daytime",
-                    symbolKey = "rocket",
+                    symbolKey = "game",
                     daysOfWeek = setOf(6, 7),
                     detail = "Weekend build session",
                 ),
@@ -263,7 +310,7 @@ class RoutineTemplateStore(private val store: KeyValueStore)
                             title = sloka.first,
                             subtitle = "Special Sloka · Sacred",
                             timeLabel = "Special Sloka",
-                            symbolKey = "mala",
+                            symbolKey = "diya",
                             daysOfWeek = setOf(index + 1),
                             sacred = true,
                             detail = sloka.second,

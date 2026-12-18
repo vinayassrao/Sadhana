@@ -173,12 +173,59 @@ class RoutineRepositoryTest
             },
         )
         templateStore.saveTemplate(template.copy(tasks = updatedTasks))
+        repository.syncPlansWithTemplate()
 
         val refreshedIds = planIds(repository.planFor(date))
 
         assertFalse(refreshedIds.contains("jog"))
         assertTrue(refreshedIds.contains(customId))
         assertTrue(repository.doneSetFor(date).contains("jog"))
+        assertEquals("08:00", repository.reminderFor(date, "jog")?.time)
+    }
+
+    @Test
+    fun templateSyncRebuildsCurrentAndFuturePlansWithoutChangingSavedState()
+    {
+        val date = LocalDate.now().toString()
+        val futureDate = LocalDate.now().plusDays(14).toString()
+        val store = InMemoryKeyValueStore()
+        val templateStore = RoutineTemplateStore(store)
+        val template = templateStore.readTemplate()
+        val repository = RoutineRepository(store)
+        repository.planFor(date)
+        repository.planFor(futureDate)
+        repository.toggleDone(date, "jog")
+        repository.setReminder(date, "jog", "08:00", true)
+        repository.addCustom(date, "Reading", false)
+        repository.toggleExpanded(date, "jog")
+        val doneBeforeSync = store.readString(SchemaKeys.KEY_DONE)
+        val reminderBeforeSync = store.readString(SchemaKeys.KEY_REMINDERS)
+        val customBeforeSync = store.readString(SchemaKeys.KEY_CUSTOM)
+        val expandedBeforeSync = store.readString(SchemaKeys.KEY_EXPANDED)
+        val updatedTasks = template.tasks.filter(
+            {
+                task -> task.id != "jog"
+            },
+        )
+        templateStore.saveTemplate(template.copy(tasks = updatedTasks))
+
+        repository.syncPlansWithTemplate()
+
+        assertFalse(planIds(repository.planFor(date)).contains("jog"))
+        assertFalse(planIds(repository.planFor(futureDate)).contains("jog"))
+        assertEquals(doneBeforeSync, store.readString(SchemaKeys.KEY_DONE))
+        assertEquals(reminderBeforeSync, store.readString(SchemaKeys.KEY_REMINDERS))
+        assertEquals(customBeforeSync, store.readString(SchemaKeys.KEY_CUSTOM))
+        assertEquals(expandedBeforeSync, store.readString(SchemaKeys.KEY_EXPANDED))
+        var hasCustomTask = false
+        for (id in planIds(repository.planFor(date)))
+        {
+            if (id.startsWith("c_"))
+            {
+                hasCustomTask = true
+            }
+        }
+        assertTrue(hasCustomTask)
         assertEquals("08:00", repository.reminderFor(date, "jog")?.time)
     }
 

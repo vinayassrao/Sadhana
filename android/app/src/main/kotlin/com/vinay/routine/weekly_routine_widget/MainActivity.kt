@@ -1,7 +1,9 @@
 package com.vinay.routine.weekly_routine_widget
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
+import android.content.DialogInterface
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -18,6 +20,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -40,6 +43,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.time.LocalDateTime
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private data class ThemeCardBinding(
@@ -61,9 +65,23 @@ private enum class ThemeFilter(val label: String)
     LIGHT("Light"),
 }
 
+private enum class StudioTab
+{
+    APPEARANCE,
+    ROUTINE,
+}
+
 class MainActivity : AppCompatActivity()
 {
     private lateinit var studioRoot: LinearLayout
+    private lateinit var appearanceScroll: ScrollView
+    private lateinit var routineScroll: ScrollView
+    private lateinit var routineContent: LinearLayout
+    private lateinit var routineTaskList: LinearLayout
+    private lateinit var appearanceTabButton: MaterialButton
+    private lateinit var routineTabButton: MaterialButton
+    private lateinit var routineAddButton: MaterialButton
+    private lateinit var routineResetButton: MaterialButton
     private lateinit var preview: WidgetPreviewView
     private lateinit var scrimSlider: Slider
     private lateinit var blurSlider: Slider
@@ -79,8 +97,11 @@ class MainActivity : AppCompatActivity()
     private lateinit var themeGrid: LinearLayout
     private lateinit var logoBadge: FrameLayout
     private lateinit var motivationSettings: MotivationNoteSettings
+    private lateinit var routineTemplate: RoutineTemplate
     private var theme = WidgetTheme.initial()
     private var selectedThemeFilter = ThemeFilter.ALL
+    private var activeStudioTab = StudioTab.APPEARANCE
+    private var selectedRoutineWeekday: Int? = null
     private lateinit var savedTheme: WidgetTheme
     private val draftPhotoFiles = linkedSetOf<String>()
     private val sectionCards = mutableListOf<MaterialCardView>()
@@ -90,6 +111,7 @@ class MainActivity : AppCompatActivity()
     private val themeCards = linkedMapOf<String, ThemeCardBinding>()
     private val themeFilterButtons = linkedMapOf<ThemeFilter, MaterialButton>()
     private val accentSwatches = linkedMapOf<Int, AccentSwatchBinding>()
+    private val routineWeekdayButtons = linkedMapOf<Int?, MaterialButton>()
     private val accentPalettes = listOf(
         "solar_ember",
         "sacred_kumkum",
@@ -130,6 +152,17 @@ class MainActivity : AppCompatActivity()
                 Toast.makeText(this, error.message ?: "Photo access was denied", Toast.LENGTH_LONG)
                     .show()
             }
+        }
+    }
+
+    private val taskEditorLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    )
+    {
+        result ->
+        if (result.resultCode == Activity.RESULT_OK)
+        {
+            reloadRoutineTemplateAndRefresh()
         }
     }
 
@@ -299,9 +332,40 @@ class MainActivity : AppCompatActivity()
         header.addView(saveButton, LinearLayout.LayoutParams(dp(82), dp(42)))
         studioRoot.addView(header, matchWrap())
 
-        val scroll = ScrollView(this)
-        scroll.clipToPadding = false
-        scroll.isFillViewport = false
+        val tabs = LinearLayout(this)
+        tabs.orientation = LinearLayout.HORIZONTAL
+        tabs.setPadding(dp(4), dp(4), dp(4), dp(4))
+        tabs.background = roundedBackground(theme.surface, 18)
+        appearanceTabButton = MaterialButton(this)
+        appearanceTabButton.text = "Appearance"
+        styleButton(appearanceTabButton)
+        appearanceTabButton.setOnClickListener(
+            {
+                activeStudioTab = StudioTab.APPEARANCE
+                renderStudioTabs()
+            },
+        )
+        routineTabButton = MaterialButton(this)
+        routineTabButton.text = "Routine"
+        styleButton(routineTabButton)
+        routineTabButton.setOnClickListener(
+            {
+                activeStudioTab = StudioTab.ROUTINE
+                renderStudioTabs()
+            },
+        )
+        tabs.addView(
+            appearanceTabButton,
+            LinearLayout.LayoutParams(0, dp(40), 1f),
+        )
+        val routineTabParams = LinearLayout.LayoutParams(0, dp(40), 1f)
+        routineTabParams.marginStart = dp(4)
+        tabs.addView(routineTabButton, routineTabParams)
+        studioRoot.addView(tabs, matchWrap(top = 12))
+
+        appearanceScroll = ScrollView(this)
+        appearanceScroll.clipToPadding = false
+        appearanceScroll.isFillViewport = false
         val content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
 
@@ -311,15 +375,39 @@ class MainActivity : AppCompatActivity()
         buildPhotoControlsSection(content)
         buildMotivationSection(content)
 
-        scroll.addView(
+        appearanceScroll.addView(
             content,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ),
         )
+        routineScroll = ScrollView(this)
+        routineScroll.clipToPadding = false
+        routineScroll.isFillViewport = false
+        routineContent = LinearLayout(this)
+        routineContent.orientation = LinearLayout.VERTICAL
+        routineTemplate = RoutineTemplateStore(
+            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
+        ).loadTemplate()
+        buildRoutineSection(routineContent)
+        routineScroll.addView(
+            routineContent,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
         studioRoot.addView(
-            scroll,
+            appearanceScroll,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            ),
+        )
+        studioRoot.addView(
+            routineScroll,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0,
@@ -328,6 +416,472 @@ class MainActivity : AppCompatActivity()
         )
         setContentView(studioRoot)
         ViewCompat.requestApplyInsets(studioRoot)
+    }
+
+    private fun buildRoutineSection(content: LinearLayout)
+    {
+        val actionRow = LinearLayout(this)
+        actionRow.orientation = LinearLayout.HORIZONTAL
+        routineAddButton = MaterialButton(this)
+        routineAddButton.text = "+ Add Task"
+        styleButton(routineAddButton)
+        routineAddButton.setOnClickListener(
+            {
+                openTaskEditor(null, -1)
+            },
+        )
+        actionRow.addView(routineAddButton, LinearLayout.LayoutParams(0, dp(44), 1f))
+        routineResetButton = MaterialButton(this)
+        routineResetButton.text = "Reset"
+        styleButton(routineResetButton)
+        routineResetButton.setOnClickListener(
+            {
+                confirmResetTemplate()
+            },
+        )
+        val resetParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+        resetParams.marginStart = dp(8)
+        actionRow.addView(routineResetButton, resetParams)
+        content.addView(actionRow, matchWrap(top = 14))
+
+        val weekdayScroll = HorizontalScrollView(this)
+        weekdayScroll.isHorizontalScrollBarEnabled = false
+        val weekdayRow = LinearLayout(this)
+        weekdayRow.orientation = LinearLayout.HORIZONTAL
+        val weekdays = listOf(
+            null to "All",
+            1 to "Mon",
+            2 to "Tue",
+            3 to "Wed",
+            4 to "Thu",
+            5 to "Fri",
+            6 to "Sat",
+            7 to "Sun",
+        )
+        for ((day, label) in weekdays)
+        {
+            val button = MaterialButton(this)
+            button.text = label
+            button.isAllCaps = false
+            button.cornerRadius = dp(16)
+            button.minHeight = dp(36)
+            button.insetTop = 0
+            button.insetBottom = 0
+            button.textSize = 12f
+            button.setOnClickListener(
+                {
+                    selectedRoutineWeekday = day
+                    renderRoutineWeekdayButtons()
+                    renderRoutineTasks()
+                },
+            )
+            val buttonParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(36),
+            )
+            if (weekdayRow.childCount > 0)
+            {
+                buttonParams.marginStart = dp(6)
+            }
+            weekdayRow.addView(button, buttonParams)
+            routineWeekdayButtons[day] = button
+        }
+        weekdayScroll.addView(
+            weekdayRow,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        content.addView(weekdayScroll, matchWrap(top = 12))
+        routineTaskList = LinearLayout(this)
+        routineTaskList.orientation = LinearLayout.VERTICAL
+        content.addView(routineTaskList, matchWrap(top = 10))
+        renderRoutineWeekdayButtons()
+        renderRoutineTasks()
+    }
+
+    private fun renderStudioTabs()
+    {
+        val activeAccentText = contrastColor(theme.accent)
+        val appearanceSelected = activeStudioTab == StudioTab.APPEARANCE
+        val routineSelected = activeStudioTab == StudioTab.ROUTINE
+        appearanceTabButton.backgroundTintList = ColorStateList.valueOf(
+            if (appearanceSelected) theme.accent else theme.surface,
+        )
+        appearanceTabButton.setTextColor(
+            if (appearanceSelected) activeAccentText else theme.mutedText,
+        )
+        appearanceTabButton.strokeWidth = dp(1)
+        appearanceTabButton.setStrokeColor(
+            ColorStateList.valueOf(
+                if (appearanceSelected) theme.accent else hairline(theme.mutedText),
+            ),
+        )
+        routineTabButton.backgroundTintList = ColorStateList.valueOf(
+            if (routineSelected) theme.accent else theme.surface,
+        )
+        routineTabButton.setTextColor(
+            if (routineSelected) activeAccentText else theme.mutedText,
+        )
+        routineTabButton.strokeWidth = dp(1)
+        routineTabButton.setStrokeColor(
+            ColorStateList.valueOf(
+                if (routineSelected) theme.accent else hairline(theme.mutedText),
+            ),
+        )
+        (appearanceTabButton.parent as? View)?.background = roundedBackground(theme.surface, 18)
+        appearanceScroll.visibility = if (appearanceSelected) View.VISIBLE else View.GONE
+        routineScroll.visibility = if (routineSelected) View.VISIBLE else View.GONE
+        saveButton.visibility = if (appearanceSelected) View.VISIBLE else View.GONE
+
+        routineAddButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
+        routineAddButton.setTextColor(activeAccentText)
+        routineResetButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
+        routineResetButton.setTextColor(theme.accent)
+        routineResetButton.strokeWidth = dp(1)
+        routineResetButton.setStrokeColor(ColorStateList.valueOf(hairline(theme.mutedText)))
+    }
+
+    private fun renderRoutineWeekdayButtons()
+    {
+        routineWeekdayButtons.forEach(
+            {
+                (day, button) ->
+                val selected = day == selectedRoutineWeekday
+                button.backgroundTintList = ColorStateList.valueOf(
+                    if (selected) theme.accent else theme.surface,
+                )
+                button.setTextColor(
+                    if (selected) contrastColor(theme.accent) else theme.mutedText,
+                )
+                button.strokeWidth = dp(1)
+                button.setStrokeColor(
+                    ColorStateList.valueOf(
+                        if (selected) theme.accent else hairline(theme.mutedText),
+                    ),
+                )
+            },
+        )
+    }
+
+    private fun renderRoutineTasks()
+    {
+        routineTaskList.removeAllViews()
+        val templateTasks = routineTemplate.tasks
+        for (index in templateTasks.indices)
+        {
+            val task = templateTasks[index]
+            val selectedDay = selectedRoutineWeekday
+            if (selectedDay != null &&
+                task.daysOfWeek.isNotEmpty() &&
+                selectedDay !in task.daysOfWeek
+            )
+            {
+                continue
+            }
+            routineTaskList.addView(
+                routineTaskCard(task, index),
+                matchWrap(top = if (routineTaskList.childCount == 0) 0 else 8),
+            )
+        }
+        if (routineTaskList.childCount == 0)
+        {
+            val empty = routineTextLabel("No tasks for this day", 13f, false, theme.mutedText)
+            empty.setPadding(dp(8), dp(12), dp(8), dp(12))
+            routineTaskList.addView(empty, matchWrap())
+        }
+    }
+
+    private fun routineTaskCard(task: TemplateTask, index: Int): MaterialCardView
+    {
+        val card = MaterialCardView(this)
+        card.radius = dp(18).toFloat()
+        card.cardElevation = 0f
+        card.strokeWidth = dp(1)
+        card.setCardBackgroundColor(theme.surface)
+        card.setStrokeColor(ColorStateList.valueOf(hairline(theme.mutedText)))
+
+        val body = LinearLayout(this)
+        body.orientation = LinearLayout.VERTICAL
+        body.setPadding(dp(12), dp(11), dp(12), dp(10))
+
+        val titleRow = LinearLayout(this)
+        titleRow.orientation = LinearLayout.HORIZONTAL
+        titleRow.gravity = Gravity.CENTER_VERTICAL
+        val badge = ImageView(this)
+        badge.setImageBitmap(
+            WidgetIconRenderer.symbolBadgeBitmap(
+                this,
+                task.symbolKey,
+                theme,
+                completed = false,
+                sizeDp = 38,
+                iconDp = 20,
+            ),
+        )
+        titleRow.addView(badge, LinearLayout.LayoutParams(dp(42), dp(42)))
+
+        val titleColumn = LinearLayout(this)
+        titleColumn.orientation = LinearLayout.VERTICAL
+        val title = routineTextLabel(task.title, 14f, true, theme.text)
+        title.maxLines = 2
+        title.ellipsize = TextUtils.TruncateAt.END
+        titleColumn.addView(title, matchWrap())
+        val timeText = if (task.timeLabel.isBlank())
+        {
+            task.subtitle
+        }
+        else
+        {
+            "${task.subtitle} · ${task.timeLabel.uppercase(Locale.ROOT)}"
+        }
+        titleColumn.addView(
+            routineTextLabel(timeText, 10f, false, theme.mutedText),
+            matchWrap(top = 2),
+        )
+        titleColumn.addView(
+            routineTextLabel(weekdaySummary(task.daysOfWeek), 10f, false, theme.mutedText),
+            matchWrap(top = 2),
+        )
+        if (task.modeRule != TaskModeRule.ALWAYS)
+        {
+            val mode = routineTemplate.modes.firstOrNull(
+                {
+                    item -> item.id == task.modeId
+                },
+            )
+            val ruleLabel = if (task.modeRule == TaskModeRule.ONLY_WHEN_ON)
+            {
+                "ONLY WHEN"
+            }
+            else
+            {
+                "HIDE WHEN"
+            }
+            val modeBadge = TextView(this)
+            modeBadge.text = "$ruleLabel ${mode?.label ?: task.modeId.orEmpty()}"
+            modeBadge.textSize = 9f
+            modeBadge.setTypeface(modeBadge.typeface, Typeface.BOLD)
+            modeBadge.setTextColor(theme.accent)
+            modeBadge.background = roundedBackground(
+                Color.argb(
+                    24,
+                    Color.red(theme.accent),
+                    Color.green(theme.accent),
+                    Color.blue(theme.accent),
+                ),
+                8,
+            )
+            modeBadge.setPadding(dp(7), dp(3), dp(7), dp(3))
+            titleColumn.addView(modeBadge, matchWrap(top = 5))
+        }
+        val titleParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        titleParams.marginStart = dp(9)
+        titleRow.addView(titleColumn, titleParams)
+        body.addView(titleRow, matchWrap())
+
+        val actions = LinearLayout(this)
+        actions.orientation = LinearLayout.HORIZONTAL
+        actions.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        val upButton = routineActionButton("Up", "Move task up")
+        upButton.isEnabled = index > 0
+        upButton.alpha = if (upButton.isEnabled) 1f else 0.45f
+        upButton.setOnClickListener(
+            {
+                moveRoutineTask(index, index - 1)
+            },
+        )
+        actions.addView(upButton, ViewGroup.LayoutParams.WRAP_CONTENT, dp(32))
+        val downButton = routineActionButton("Down", "Move task down")
+        downButton.isEnabled = index < routineTemplate.tasks.lastIndex
+        downButton.alpha = if (downButton.isEnabled) 1f else 0.45f
+        downButton.setOnClickListener(
+            {
+                moveRoutineTask(index, index + 1)
+            },
+        )
+        val downParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            dp(32),
+        )
+        downParams.marginStart = dp(5)
+        actions.addView(downButton, downParams)
+        val deleteButton = routineActionButton("Delete", "Delete task")
+        deleteButton.setTextColor(theme.mutedText)
+        val deleteParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            dp(32),
+        )
+        deleteParams.marginStart = dp(5)
+        actions.addView(deleteButton, deleteParams)
+        deleteButton.setOnClickListener(
+            {
+                confirmDeleteRoutineTask(index)
+            },
+        )
+        body.addView(actions, matchWrap(top = 8))
+        card.addView(
+            body,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        card.setOnClickListener(
+            {
+                openTaskEditor(task.id, index)
+            },
+        )
+        return card
+    }
+
+    private fun routineActionButton(label: String, description: String): MaterialButton
+    {
+        val button = MaterialButton(this)
+        button.text = label
+        button.contentDescription = description
+        button.isAllCaps = false
+        button.cornerRadius = dp(12)
+        button.minHeight = dp(32)
+        button.minWidth = dp(44)
+        button.insetTop = 0
+        button.insetBottom = 0
+        button.setPadding(dp(7), 0, dp(7), 0)
+        button.textSize = 10f
+        button.backgroundTintList = ColorStateList.valueOf(theme.surface)
+        button.setTextColor(theme.accent)
+        button.strokeWidth = dp(1)
+        button.setStrokeColor(ColorStateList.valueOf(hairline(theme.mutedText)))
+        return button
+    }
+
+    private fun routineTextLabel(
+        text: String,
+        size: Float,
+        bold: Boolean,
+        color: Int,
+    ): TextView
+    {
+        val view = TextView(this)
+        view.text = text
+        view.textSize = size
+        view.setTextColor(color)
+        if (bold)
+        {
+            view.setTypeface(view.typeface, Typeface.BOLD)
+        }
+        return view
+    }
+
+    private fun weekdaySummary(days: Set<Int>): String
+    {
+        if (days.isEmpty() || days.size == 7)
+        {
+            return "Every day"
+        }
+        if (days == setOf(1, 2, 3, 4, 5))
+        {
+            return "Weekdays"
+        }
+        if (days == setOf(6, 7))
+        {
+            return "Sat · Sun"
+        }
+        val labels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        return days.sorted().map(
+            {
+                day -> labels[day - 1]
+            },
+        ).joinToString(" · ")
+    }
+
+    private fun openTaskEditor(taskId: String?, index: Int)
+    {
+        val editorIntent = Intent(this, TaskEditorActivity::class.java)
+        if (taskId != null)
+        {
+            editorIntent.putExtra(TaskEditorActivity.EXTRA_TASK_ID, taskId)
+        }
+        editorIntent.putExtra(TaskEditorActivity.EXTRA_TASK_INDEX, index)
+        editorIntent.putExtra(TaskEditorActivity.EXTRA_THEME_JSON, theme.toJson())
+        taskEditorLauncher.launch(editorIntent)
+    }
+
+    private fun moveRoutineTask(fromIndex: Int, toIndex: Int)
+    {
+        if (toIndex !in routineTemplate.tasks.indices)
+        {
+            return
+        }
+        val tasks = routineTemplate.tasks.toMutableList()
+        val moved = tasks[fromIndex]
+        tasks[fromIndex] = tasks[toIndex]
+        tasks[toIndex] = moved
+        saveRoutineTemplate(routineTemplate.copy(tasks = tasks))
+    }
+
+    private fun confirmDeleteRoutineTask(index: Int)
+    {
+        val task = routineTemplate.tasks[index]
+        AlertDialog.Builder(this)
+            .setTitle("Remove ${task.title}?")
+            .setMessage("This task will be removed from your routine template.")
+            .setPositiveButton(
+                "Remove",
+                {
+                    _: DialogInterface,
+                    _: Int ->
+                    val tasks = routineTemplate.tasks.toMutableList()
+                    tasks.removeAt(index)
+                    saveRoutineTemplate(routineTemplate.copy(tasks = tasks))
+                },
+            )
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun confirmResetTemplate()
+    {
+        AlertDialog.Builder(this)
+            .setTitle("Reset routine?")
+            .setMessage("Restore the default weekly routine template?")
+            .setPositiveButton(
+                "Reset",
+                {
+                    _: DialogInterface,
+                    _: Int ->
+                    val template = RoutineTemplateStore(
+                        SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
+                    ).resetToDefault()
+                    refreshRoutineTemplate(template)
+                },
+            )
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun saveRoutineTemplate(template: RoutineTemplate)
+    {
+        RoutineTemplateStore(
+            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
+        ).saveTemplate(template)
+        refreshRoutineTemplate(template)
+    }
+
+    private fun reloadRoutineTemplateAndRefresh()
+    {
+        val template = RoutineTemplateStore(
+            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
+        ).loadTemplate()
+        refreshRoutineTemplate(template)
+    }
+
+    private fun refreshRoutineTemplate(template: RoutineTemplate)
+    {
+        routineTemplate = template
+        RoutineRepository.create(this).syncPlansWithTemplate()
+        renderStudio()
+        RoutineWidgetProvider.refreshAll(this)
+        RoutineWidgetProvider.rescheduleRemindersAsync(this)
     }
 
     private fun buildPreviewSection(content: LinearLayout)
@@ -703,6 +1257,7 @@ class MainActivity : AppCompatActivity()
             theme,
             WidgetPhotoRenderer.render(theme),
             currentMotivationSlide(),
+            routineTemplate.tasks,
         )
     }
 
@@ -1026,7 +1581,15 @@ class MainActivity : AppCompatActivity()
         blurValue.text = "${theme.blurRadius}px"
         styleSlider(scrimSlider)
         styleSlider(blurSlider)
-        preview.update(theme, WidgetPhotoRenderer.render(theme), currentMotivationSlide())
+        renderStudioTabs()
+        renderRoutineWeekdayButtons()
+        renderRoutineTasks()
+        preview.update(
+            theme,
+            WidgetPhotoRenderer.render(theme),
+            currentMotivationSlide(),
+            routineTemplate.tasks,
+        )
     }
 
     private fun wordmarkTypeface(): Typeface

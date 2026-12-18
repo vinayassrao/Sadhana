@@ -10,11 +10,23 @@ class RoutineTemplateStoreTest
     @Test
     fun readSeedsTheDefaultSadhanaTemplate()
     {
-        val template = RoutineTemplateStore(InMemoryKeyValueStore()).readTemplate()
+        val template = RoutineTemplateStore(InMemoryKeyValueStore()).loadTemplate()
         val modes = template.modes.map(ModeDefinition::id)
         val enabledTasks = template.tasksFor(3, emptySet()).map(TemplateTask::id)
+        val specialSloka = template.tasks.first(
+            {
+                task -> task.id == "special_sloka"
+            },
+        )
+        val weekendDaytime = template.tasks.first(
+            {
+                task -> task.id == "daytime" && task.title == "Game from Scratch"
+            },
+        )
 
         assertEquals(listOf("fasting", "sankashti", "contest"), modes)
+        assertEquals("diya", specialSloka.symbolKey)
+        assertEquals("game", weekendDaytime.symbolKey)
         assertTrue(enabledTasks.contains("sandhya_am"))
         assertTrue(enabledTasks.contains("slokas_am"))
         assertTrue(enabledTasks.contains("jog"))
@@ -48,6 +60,93 @@ class RoutineTemplateStoreTest
         templateStore.saveTemplate(template)
 
         assertEquals(template, templateStore.readTemplate())
+    }
+
+    @Test
+    fun loadMigratesLegacyBuiltInSymbolsWithoutChangingOtherTaskFields()
+    {
+        val keyValueStore = InMemoryKeyValueStore()
+        val templateStore = RoutineTemplateStore(keyValueStore)
+        val defaultTemplate = RoutineTemplateStore.defaultTemplate()
+        val legacyTasks = ArrayList<TemplateTask>(defaultTemplate.tasks.size)
+        for (task in defaultTemplate.tasks)
+        {
+            val legacySymbol = when
+            {
+                task.id == "special_sloka" -> "mala"
+                task.id == "daytime" && task.title == "Game from Scratch" -> "rocket"
+                else -> task.symbolKey
+            }
+            val savedTitle = if (task.id == "special_sloka" && task.daysOfWeek == setOf(3))
+            {
+                "My Wednesday Sloka"
+            }
+            else
+            {
+                task.title
+            }
+            val savedDetail = if (task.id == "daytime" && task.title == "Game from Scratch")
+            {
+                "Personalized weekend session"
+            }
+            else
+            {
+                task.detail
+            }
+            legacyTasks.add(
+                TemplateTask(
+                    id = task.id,
+                    title = savedTitle,
+                    subtitle = task.subtitle,
+                    timeLabel = task.timeLabel,
+                    symbolKey = legacySymbol,
+                    daysOfWeek = task.daysOfWeek,
+                    sacred = task.sacred,
+                    modeRule = task.modeRule,
+                    modeId = task.modeId,
+                    subs = task.subs,
+                    detail = savedDetail,
+                ),
+            )
+        }
+        templateStore.saveTemplate(defaultTemplate.copy(tasks = legacyTasks))
+
+        val migrated = templateStore.loadTemplate()
+        val specialSlokas = migrated.tasks.filter(
+            {
+                task -> task.id == "special_sloka"
+            },
+        )
+        val gameTask = migrated.tasks.first(
+            {
+                task -> task.id == "daytime" && task.title == "Game from Scratch"
+            },
+        )
+        val editedSloka = specialSlokas.first(
+            {
+                task -> task.daysOfWeek == setOf(3)
+            },
+        )
+
+        var allSlokasUseDiya = true
+        for (task in specialSlokas)
+        {
+            if (task.symbolKey != "diya")
+            {
+                allSlokasUseDiya = false
+            }
+        }
+        assertTrue(allSlokasUseDiya)
+        assertEquals("game", gameTask.symbolKey)
+        assertEquals(
+            migrated,
+            RoutineTemplateStore(keyValueStore).loadTemplate(),
+        )
+        assertEquals(
+            "Personalized weekend session",
+            gameTask.detail,
+        )
+        assertEquals("My Wednesday Sloka", editedSloka.title)
     }
 
     @Test

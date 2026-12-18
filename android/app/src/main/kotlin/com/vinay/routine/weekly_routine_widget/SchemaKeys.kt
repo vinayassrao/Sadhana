@@ -18,6 +18,7 @@ object SchemaKeys
     const val KEY_PLAN = "plan"
     const val KEY_THEME = "theme"
     const val KEY_WIDGET_DATE = "widgetDate"
+    const val KEY_WIDGET_LAST_TODAY = "widgetLastToday"
     const val KEY_WIDGET_SHOW_ALL = "widgetShowAll"
 
     const val OFF_PREFIX = "off:"

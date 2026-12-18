@@ -208,6 +208,50 @@ class RoutineRepository(private val store: KeyValueStore)
         store.writeString(KEY_PLAN_TEMPLATE_SIGNATURES, versions.toString())
     }
 
+    fun syncPlansWithTemplate()
+    {
+        val today = LocalDate.now()
+        val weekStart = WidgetWeekRange.start(today)
+        val dates = LinkedHashSet<String>()
+        for (offset in 0L..6L)
+        {
+            dates.add(weekStart.plusDays(offset).toString())
+        }
+
+        val plans = readObject(SchemaKeys.KEY_PLAN)
+        val planDates = plans.keys()
+        while (planDates.hasNext())
+        {
+            val date = planDates.next()
+            if (InputSanitizer.isValidDateKey(date) &&
+                !LocalDate.parse(date).isBefore(weekStart)
+            )
+            {
+                dates.add(date)
+            }
+        }
+
+        val templateStore = RoutineTemplateStore(store)
+        val template = templateStore.loadTemplate()
+        val versions = readObject(KEY_PLAN_TEMPLATE_SIGNATURES)
+        val customEntries = readObject(SchemaKeys.KEY_CUSTOM)
+        for (date in dates)
+        {
+            plans.put(
+                date,
+                RoutineSchedule.buildPlan(
+                    LocalDate.parse(date),
+                    metaFor(date),
+                    customEntries.optJSONArray(date),
+                    template,
+                ),
+            )
+            versions.put(date, template.hashCode().toString())
+        }
+        store.writeString(SchemaKeys.KEY_PLAN, plans.toString())
+        store.writeString(KEY_PLAN_TEMPLATE_SIGNATURES, versions.toString())
+    }
+
     fun toggleGroupDone(date: String, id: String)
     {
         val subIds = groupSubTaskIds(date, id) ?: return

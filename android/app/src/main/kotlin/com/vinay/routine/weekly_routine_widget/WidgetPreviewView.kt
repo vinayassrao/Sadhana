@@ -25,17 +25,23 @@ class WidgetPreviewView(context: Context) : View(context)
     private var theme = WidgetTheme.initial()
     private var photo: Bitmap? = null
     private var motivationSlide: MotivationSlide? = null
+    private var routineTasks = RoutineTemplateStore.defaultTemplate().tasks
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
     fun update(
         nextTheme: WidgetTheme,
         nextPhoto: Bitmap?,
         nextMotivationSlide: MotivationSlide?,
+        nextRoutineTasks: List<TemplateTask>? = null,
     )
     {
         theme = nextTheme
         photo = nextPhoto
         motivationSlide = nextMotivationSlide
+        if (nextRoutineTasks != null)
+        {
+            routineTasks = nextRoutineTasks.toList()
+        }
         invalidate()
     }
 
@@ -336,29 +342,7 @@ class WidgetPreviewView(context: Context) : View(context)
 
     private fun drawTasks(canvas: Canvas, left: Float, right: Float, top: Float, density: Float)
     {
-        val tasks = arrayOf(
-            TaskPreview(
-                "Morning Sandhyavandhane",
-                "MORNING · SACRED",
-                R.drawable.ic_vec_lotus,
-                true,
-                false,
-            ),
-            TaskPreview(
-                "Evening Sandhyavandhane",
-                "EVENING · SACRED",
-                R.drawable.ic_vec_lotus,
-                false,
-                true,
-            ),
-            TaskPreview(
-                "Morning Slokas",
-                "MORNING · 2 OF 3",
-                R.drawable.ic_vec_diya,
-                false,
-                false,
-            ),
-        )
+        val tasks = routineTasks.take(3)
         val rowHeight = 58f * density
         val rowGap = 7f * density
         val badgeSize = 32f * density
@@ -366,9 +350,11 @@ class WidgetPreviewView(context: Context) : View(context)
         for (index in tasks.indices)
         {
             val task = tasks[index]
+            val completed = index == 0
+            val hasReminder = index == 1
             val rowTop = top + index * (rowHeight + rowGap)
             val bounds = RectF(left, rowTop, right, rowTop + rowHeight)
-            val wash = if (task.completed)
+            val wash = if (completed)
             {
                 ColorUtils.blendARGB(
                     theme.surface,
@@ -383,7 +369,7 @@ class WidgetPreviewView(context: Context) : View(context)
             paint.style = Paint.Style.FILL
             paint.color = if (theme.usesGalleryPhoto)
             {
-                alphaColor(wash, if (task.completed) 240 else 218)
+                alphaColor(wash, if (completed) 240 else 218)
             }
             else
             {
@@ -393,17 +379,17 @@ class WidgetPreviewView(context: Context) : View(context)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = density
             paint.color = alphaColor(
-                if (task.completed) theme.accent else theme.mutedText,
-                if (task.completed) 112 else 58,
+                if (completed) theme.accent else theme.mutedText,
+                if (completed) 112 else 58,
             )
             canvas.drawRoundRect(bounds, 12f * density, 12f * density, paint)
             paint.style = Paint.Style.FILL
 
-            val badge = WidgetIconRenderer.badgeBitmap(
+            val badge = WidgetIconRenderer.symbolBadgeBitmap(
                 context,
-                task.iconRes,
+                task.symbolKey,
                 theme,
-                task.completed,
+                completed,
             )
             val badgeLeft = left + 10f * density
             val badgeTop = rowTop + (rowHeight - badgeSize) / 2f
@@ -414,7 +400,7 @@ class WidgetPreviewView(context: Context) : View(context)
                 paint,
             )
             val textLeft = badgeLeft + badgeSize + 12f * density
-            val textRight = if (task.reminder)
+            val textRight = if (hasReminder)
             {
                 right - 82f * density
             }
@@ -426,7 +412,7 @@ class WidgetPreviewView(context: Context) : View(context)
             titlePaint.textSize = 12f * density
             titlePaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             val title = TextUtils.ellipsize(
-                task.label,
+                task.title,
                 titlePaint,
                 (textRight - textLeft).coerceAtLeast(0f),
                 TextUtils.TruncateAt.END,
@@ -442,7 +428,10 @@ class WidgetPreviewView(context: Context) : View(context)
             )
             drawText(
                 canvas,
-                task.subtitle,
+                task.subtitle.ifBlank
+                {
+                    task.timeLabel.uppercase(Locale.ROOT)
+                },
                 badgeLeft + badgeSize + 12f * density,
                 rowTop + 42f * density,
                 8f * density,
@@ -450,7 +439,7 @@ class WidgetPreviewView(context: Context) : View(context)
                 false,
                 mono = true,
             )
-            if (task.reminder)
+            if (hasReminder)
             {
                 drawReminder(canvas, right - 76f * density, bounds.centerY(), density)
             }
@@ -459,7 +448,7 @@ class WidgetPreviewView(context: Context) : View(context)
                 right - 17f * density,
                 bounds.centerY(),
                 checkRadius,
-                task.completed,
+                completed,
                 density,
             )
         }
@@ -606,11 +595,4 @@ class WidgetPreviewView(context: Context) : View(context)
         val enabled: Boolean,
     )
 
-    private data class TaskPreview(
-        val label: String,
-        val subtitle: String,
-        val iconRes: Int,
-        val completed: Boolean,
-        val reminder: Boolean,
-    )
 }
