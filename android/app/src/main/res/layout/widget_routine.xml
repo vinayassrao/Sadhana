@@ -259,8 +259,7 @@
                 android:background="@drawable/widget_pill_add"
                 android:contentDescription="Widget theme"
                 android:padding="6dp"
-                android:src="@drawable/ic_vec_palette"
-                android:tint="#A5B4FC" />
+                android:src="@drawable/ic_vec_palette" />
 
             <ImageView
                 android:id="@+id/widget_add"
@@ -269,8 +268,7 @@
                 android:background="@drawable/widget_pill_add"
                 android:contentDescription="Add task"
                 android:padding="6dp"
-                android:src="@drawable/ic_add"
-                android:tint="#A5B4FC" />
+                android:src="@drawable/ic_add" />
         </LinearLayout>
 
         <FrameLayout

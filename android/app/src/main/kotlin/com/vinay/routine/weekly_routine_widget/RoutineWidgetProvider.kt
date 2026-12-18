@@ -110,8 +110,22 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 R.id.widget_date,
                 selected.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())),
             )
-            views.setInt(R.id.widget_add, "setColorFilter", theme.accent)
-            views.setInt(R.id.widget_theme, "setColorFilter", theme.accent)
+            views.setImageViewBitmap(
+                R.id.widget_add,
+                WidgetIconRenderer.tintedIconBitmap(
+                    context,
+                    R.drawable.ic_add,
+                    theme.accent,
+                ),
+            )
+            views.setImageViewBitmap(
+                R.id.widget_theme,
+                WidgetIconRenderer.tintedIconBitmap(
+                    context,
+                    R.drawable.ic_vec_palette,
+                    theme.accent,
+                ),
+            )
             views.setTextViewText(
                 R.id.widget_progress,
                 if (allDone) "✓ $done / $total" else "$done / $total",
@@ -298,6 +312,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 R.id.widget_mode_fasting,
                 R.id.widget_mode_fasting_label,
                 R.id.widget_mode_fasting_icon,
+                R.drawable.ic_vec_moon,
             )
             setModePill(
                 context,
@@ -309,6 +324,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 R.id.widget_mode_sankashti,
                 R.id.widget_mode_sankashti_label,
                 R.id.widget_mode_sankashti_icon,
+                R.drawable.ic_vec_temple,
             )
             setModePill(
                 context,
@@ -320,6 +336,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 R.id.widget_mode_contest,
                 R.id.widget_mode_contest_label,
                 R.id.widget_mode_contest_icon,
+                R.drawable.ic_vec_trophy,
             )
 
             val serviceIntent = Intent(context, RoutineWidgetService::class.java)
@@ -386,11 +403,19 @@ class RoutineWidgetProvider : AppWidgetProvider()
             pillId: Int,
             labelId: Int,
             iconId: Int,
+            iconRes: Int,
         )
         {
             val background = if (enabled) theme.accent else theme.surface
             views.setTextColor(labelId, if (enabled) theme.background else theme.mutedText)
-            views.setInt(iconId, "setColorFilter", if (enabled) theme.background else theme.accent)
+            views.setImageViewBitmap(
+                iconId,
+                WidgetIconRenderer.tintedIconBitmap(
+                    context,
+                    iconRes,
+                    if (enabled) theme.background else theme.accent,
+                ),
+            )
             if (android.os.Build.VERSION.SDK_INT >= 31)
             {
                 views.setColorStateList(

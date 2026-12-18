@@ -15,7 +15,6 @@ import android.widget.RemoteViewsService
 
 private data class TaskBadge(
     val icon: Int,
-    val background: Int,
     val color: Int,
 )
 
@@ -68,14 +67,23 @@ class RoutineRowsFactory(
         }
         val row = rows[position]
         val theme = readTheme()
-        val badge = badgeFor(row)
+        val badge = if (row.kind == WidgetRowProjector.ROW_ADD_SUB)
+        {
+            TaskBadge(R.drawable.ic_add, Color.rgb(94, 132, 171))
+        }
+        else
+        {
+            badgeFor(row)
+        }
         applyRowBackground(
             views,
             if (row.completed) R.drawable.widget_row_bg_done else R.drawable.widget_row_bg,
             theme.surface,
         )
-        views.setImageViewResource(R.id.row_badge, badge.icon)
-        views.setInt(R.id.row_badge_root, "setBackgroundResource", badge.background)
+        views.setImageViewBitmap(
+            R.id.row_badge,
+            WidgetIconRenderer.badgeBitmap(context, badge.color, badge.icon),
+        )
         views.setTextViewText(R.id.row_title, row.title)
         views.setTextViewText(R.id.row_tag, row.tag)
         views.setTextColor(
@@ -101,8 +109,6 @@ class RoutineRowsFactory(
 
         if (row.kind == WidgetRowProjector.ROW_ADD_SUB)
         {
-            views.setImageViewResource(R.id.row_badge, R.drawable.ic_add)
-            views.setInt(R.id.row_badge_root, "setBackgroundResource", R.drawable.widget_badge_slate)
             views.setTextColor(R.id.row_title, theme.accent)
             views.setViewPadding(R.id.row_root, dp(24), dp(2), dp(6), dp(2))
             views.setViewVisibility(R.id.row_check, View.GONE)
@@ -193,7 +199,6 @@ class RoutineRowsFactory(
         {
             row.id == "sandhya" -> TaskBadge(
                 R.drawable.ic_vec_lotus,
-                R.drawable.widget_badge_coral,
                 Color.rgb(235, 134, 125),
             )
             row.id == "slokas_am" || row.id == "slokas_pm" ||
@@ -201,58 +206,47 @@ class RoutineRowsFactory(
             {
                 TaskBadge(
                     R.drawable.ic_vec_diya,
-                    R.drawable.widget_badge_amber,
                     Color.rgb(229, 154, 60),
                 )
             }
             row.id == "jog" -> TaskBadge(
                 R.drawable.ic_vec_runner,
-                R.drawable.widget_badge_sage,
                 Color.rgb(125, 181, 98),
             )
             row.id == "temple" -> TaskBadge(
                 R.drawable.ic_vec_temple,
-                R.drawable.widget_badge_amber,
                 Color.rgb(229, 154, 60),
             )
             row.id == "daytime" && row.title == "Job" -> TaskBadge(
                 R.drawable.ic_vec_laptop,
-                R.drawable.widget_badge_slate,
                 Color.rgb(94, 132, 171),
             )
             row.id == "daytime" -> TaskBadge(
                 R.drawable.ic_vec_game,
-                R.drawable.widget_badge_slate,
                 Color.rgb(94, 132, 171),
             )
             row.id == "workout" -> TaskBadge(
                 R.drawable.ic_vec_dumbbell,
-                R.drawable.widget_badge_sage,
                 Color.rgb(125, 181, 98),
             )
             row.id == "udemy" -> TaskBadge(
                 R.drawable.ic_vec_book,
-                R.drawable.widget_badge_navy,
                 Color.rgb(54, 95, 138),
             )
             row.id == "contest" -> TaskBadge(
                 R.drawable.ic_vec_trophy,
-                R.drawable.widget_badge_indigo,
                 Color.rgb(108, 99, 201),
             )
             row.id == "coding" || row.id.startsWith("code_") -> TaskBadge(
                 R.drawable.ic_vec_terminal,
-                R.drawable.widget_badge_slate,
                 Color.rgb(94, 132, 171),
             )
             row.id == "journal" -> TaskBadge(
                 R.drawable.ic_vec_journal,
-                R.drawable.widget_badge_plum,
                 Color.rgb(157, 72, 108),
             )
             else -> TaskBadge(
                 R.drawable.ic_vec_game,
-                R.drawable.widget_badge_slate,
                 Color.rgb(94, 132, 171),
             )
         }

@@ -1,13 +1,21 @@
 package com.vinay.routine.weekly_routine_widget
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.drawable.GradientDrawable
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -15,20 +23,41 @@ import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.slider.Slider
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import kotlin.math.roundToInt
+
+private data class ThemeCardBinding(
+    val card: MaterialCardView,
+    val palette: ThemePalette,
+    val check: TextView,
+)
 
 class MainActivity : AppCompatActivity()
 {
+    private lateinit var studioRoot: LinearLayout
     private lateinit var preview: WidgetPreviewView
     private lateinit var scrimSlider: Slider
     private lateinit var blurSlider: Slider
+    private lateinit var scrimValue: TextView
+    private lateinit var blurValue: TextView
+    private lateinit var doneButton: MaterialButton
+    private lateinit var galleryButton: MaterialButton
+    private lateinit var removeButton: MaterialButton
     private var theme = WidgetTheme.initial()
+    private val sectionCards = mutableListOf<MaterialCardView>()
+    private val primaryTextViews = mutableListOf<TextView>()
+    private val mutedTextViews = mutableListOf<TextView>()
+    private val accentTextViews = mutableListOf<TextView>()
+    private val themeCards = linkedMapOf<String, ThemeCardBinding>()
 
     private val photoPicker = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -59,6 +88,7 @@ class MainActivity : AppCompatActivity()
     override fun onCreate(savedInstanceState: Bundle?)
     {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         val widgetId = intent.getIntExtra(
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID,
@@ -69,6 +99,7 @@ class MainActivity : AppCompatActivity()
                 Activity.RESULT_OK,
                 Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId),
             )
+            RoutineWidgetProvider.refreshAll(this)
         }
         theme = WidgetTheme.read(
             SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
@@ -80,66 +111,174 @@ class MainActivity : AppCompatActivity()
 
     private fun buildStudio()
     {
+        studioRoot = LinearLayout(this)
+        studioRoot.orientation = LinearLayout.VERTICAL
+        studioRoot.clipToPadding = false
+        ViewCompat.setOnApplyWindowInsetsListener(
+            studioRoot,
+            {
+                view,
+                insets ->
+                val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                view.setPadding(
+                    dp(20) + systemBars.left,
+                    dp(8) + systemBars.top,
+                    dp(20) + systemBars.right,
+                    dp(12) + systemBars.bottom,
+                )
+                insets
+            },
+        )
+
+        val header = LinearLayout(this)
+        header.orientation = LinearLayout.HORIZONTAL
+        header.gravity = Gravity.CENTER_VERTICAL
+        val titleColumn = LinearLayout(this)
+        titleColumn.orientation = LinearLayout.VERTICAL
+        val title = primaryLabel("Sadhana Studio", 22f, true)
+        val subtitle = mutedLabel("Customize your 4×4 home-screen widget", 12f)
+        titleColumn.addView(title, matchWrap())
+        titleColumn.addView(subtitle, matchWrap(top = 2))
+        header.addView(titleColumn, LinearLayout.LayoutParams(0, dp(54), 1f))
+
+        doneButton = MaterialButton(this)
+        doneButton.text = "Done"
+        styleButton(doneButton)
+        doneButton.setOnClickListener(
+            {
+                persistTheme()
+                finish()
+            },
+        )
+        header.addView(doneButton, LinearLayout.LayoutParams(dp(82), dp(42)))
+        studioRoot.addView(header, matchWrap())
+
         val scroll = ScrollView(this)
+        scroll.clipToPadding = false
+        scroll.isFillViewport = false
         val content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
-        val padding = dp(20)
-        content.setPadding(padding, padding, padding, padding)
 
-        content.addView(
-            label("Widget Theme & Photo Studio", 24f, true),
-            matchWrap(),
+        buildPreviewSection(content)
+        buildThemeSection(content)
+        buildPhotoControlsSection(content)
+
+        scroll.addView(
+            content,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
         )
-        content.addView(
-            label("Live 4×4 preview", 14f, false),
-            matchWrap(top = 12),
+        studioRoot.addView(
+            scroll,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            ),
+        )
+        setContentView(studioRoot)
+        ViewCompat.requestApplyInsets(studioRoot)
+    }
+
+    private fun buildPreviewSection(content: LinearLayout)
+    {
+        val card = createSectionCard()
+        val body = sectionBody(card)
+        addSectionHeading(
+            body,
+            "Live widget preview",
+            "A close look at the home-screen layout",
         )
         preview = WidgetPreviewView(this)
-        content.addView(preview, LinearLayout.LayoutParams(matchWidth(), dp(300)))
+        body.addView(
+            preview,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(366),
+            ).applyMargin(top = 12),
+        )
+        content.addView(card, matchWrap(top = 16))
+    }
 
-        content.addView(label("Curated themes", 18f, true), matchWrap(top = 20))
-        val themes = ThemeCatalog.curatedThemes
+    private fun buildThemeSection(content: LinearLayout)
+    {
+        val card = createSectionCard()
+        val body = sectionBody(card)
+        addSectionHeading(body, "Curated themes", "Choose a palette for your widget")
+        val palettes = ThemeCatalog.curatedThemes
         var index = 0
-        while (index < themes.size)
+        while (index < palettes.size)
         {
             val row = LinearLayout(this)
             row.orientation = LinearLayout.HORIZONTAL
-            row.weightSum = 2f
-            val first = themes[index]
-            row.addView(themeCard(first), weightedCardParams())
-            if (index + 1 < themes.size)
+            val left = themeCard(palettes[index])
+            row.addView(left, themeCardParams(true))
+            if (index + 1 < palettes.size)
             {
-                row.addView(themeCard(themes[index + 1]), weightedCardParams())
+                row.addView(themeCard(palettes[index + 1]), themeCardParams(false))
             }
             else
             {
-                row.addView(View(this), weightedCardParams())
+                row.addView(View(this), themeCardParams(false))
             }
-            content.addView(row, matchWrap(top = 8))
+            body.addView(row, matchWrap(top = 8))
             index += 2
         }
+        content.addView(card, matchWrap(top = 16))
+    }
 
-        val choosePhoto = MaterialButton(this)
-        choosePhoto.text = "Choose Gallery Photo"
-        choosePhoto.setOnClickListener(
+    private fun buildPhotoControlsSection(content: LinearLayout)
+    {
+        val card = createSectionCard()
+        val body = sectionBody(card)
+        addSectionHeading(body, "Photo & glass", "Tune contrast and background softness")
+
+        val buttonRow = LinearLayout(this)
+        buttonRow.orientation = LinearLayout.HORIZONTAL
+        galleryButton = MaterialButton(this)
+        galleryButton.text = "Gallery Photo"
+        styleButton(galleryButton)
+        galleryButton.setOnClickListener(
             {
                 photoPicker.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                 )
             },
         )
-        content.addView(choosePhoto, matchWrap(top = 20))
+        buttonRow.addView(
+            galleryButton,
+            LinearLayout.LayoutParams(0, dp(46), 1f),
+        )
 
-        content.addView(label("Photo Scrim Contrast", 15f, true), matchWrap(top = 12))
+        removeButton = MaterialButton(this)
+        removeButton.text = "Remove"
+        styleButton(removeButton)
+        removeButton.strokeWidth = dp(1)
+        removeButton.setOnClickListener(
+            {
+                removeGalleryPhoto()
+            },
+        )
+        val removeParams = LinearLayout.LayoutParams(0, dp(46), 1f)
+        removeParams.marginStart = dp(8)
+        buttonRow.addView(removeButton, removeParams)
+        body.addView(buttonRow, matchWrap(top = 14))
+
+        val scrimRow = sliderHeading("Photo Scrim Contrast", "55%")
+        scrimValue = scrimRow.second
+        body.addView(scrimRow.first, matchWrap(top = 16))
         scrimSlider = slider(
             WidgetTheme.MIN_SCRIM_OPACITY * 100f,
             WidgetTheme.MAX_SCRIM_OPACITY * 100f,
             theme.scrimOpacity * 100f,
-            1f,
         )
         scrimSlider.addOnChangeListener(
             {
-                _, value, fromUser ->
+                _,
+                value,
+                fromUser ->
                 if (fromUser)
                 {
                     theme = theme.withScrimOpacity(value / 100f)
@@ -148,18 +287,21 @@ class MainActivity : AppCompatActivity()
                 }
             },
         )
-        content.addView(scrimSlider, matchWrap())
+        body.addView(scrimSlider, matchWrap(top = 2))
 
-        content.addView(label("Widget Glass Blur", 15f, true), matchWrap(top = 8))
+        val blurRow = sliderHeading("Widget Glass Blur", "18px")
+        blurValue = blurRow.second
+        body.addView(blurRow.first, matchWrap(top = 8))
         blurSlider = slider(
             WidgetTheme.MIN_BLUR_RADIUS.toFloat(),
             WidgetTheme.MAX_BLUR_RADIUS.toFloat(),
             theme.blurRadius.toFloat(),
-            1f,
         )
         blurSlider.addOnChangeListener(
             {
-                _, value, fromUser ->
+                _,
+                value,
+                fromUser ->
                 if (fromUser)
                 {
                     theme = theme.withBlurRadius(value.toInt())
@@ -168,47 +310,116 @@ class MainActivity : AppCompatActivity()
                 }
             },
         )
-        content.addView(blurSlider, matchWrap())
+        body.addView(blurSlider, matchWrap(top = 2))
+        content.addView(card, matchWrap(top = 16))
+    }
 
-        val removePhoto = MaterialButton(this)
-        removePhoto.text = "Remove Photo"
-        removePhoto.setOnClickListener(
-            {
-                removeGalleryPhoto()
-            },
+    private fun createSectionCard(): MaterialCardView
+    {
+        val card = MaterialCardView(this)
+        card.radius = dp(20).toFloat()
+        card.cardElevation = 0f
+        card.strokeWidth = dp(1)
+        card.setCardBackgroundColor(theme.surface)
+        card.setStrokeColor(ColorStateList.valueOf(hairline(theme.mutedText)))
+        sectionCards.add(card)
+        return card
+    }
+
+    private fun sectionBody(card: MaterialCardView): LinearLayout
+    {
+        val body = LinearLayout(this)
+        body.orientation = LinearLayout.VERTICAL
+        body.setPadding(dp(16), dp(16), dp(16), dp(16))
+        card.addView(
+            body,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
         )
-        content.addView(removePhoto, matchWrap(top = 8))
+        return body
+    }
 
-        scroll.addView(content)
-        setContentView(scroll)
+    private fun addSectionHeading(parent: LinearLayout, title: String, subtitle: String)
+    {
+        parent.addView(primaryLabel(title, 17f, true), matchWrap())
+        parent.addView(mutedLabel(subtitle, 12f), matchWrap(top = 3))
     }
 
     private fun themeCard(palette: ThemePalette): MaterialCardView
     {
         val card = MaterialCardView(this)
-        card.radius = dp(14).toFloat()
-        card.cardElevation = dp(2).toFloat()
+        card.radius = dp(18).toFloat()
+        card.cardElevation = 0f
+        card.strokeWidth = dp(1)
         card.setCardBackgroundColor(palette.surface)
-        val layout = LinearLayout(this)
-        layout.gravity = android.view.Gravity.CENTER_VERTICAL
-        layout.orientation = LinearLayout.HORIZONTAL
-        layout.setPadding(dp(10), 0, dp(8), 0)
-        val swatch = View(this)
-        val swatchBackground = GradientDrawable()
-        swatchBackground.shape = GradientDrawable.OVAL
-        swatchBackground.setColor(palette.accent)
-        swatch.background = swatchBackground
-        layout.addView(
-            swatch,
-            LinearLayout.LayoutParams(dp(8), dp(32)),
+
+        val body = LinearLayout(this)
+        body.orientation = LinearLayout.VERTICAL
+        body.setPadding(dp(11), dp(9), dp(11), dp(9))
+
+        val titleRow = LinearLayout(this)
+        titleRow.orientation = LinearLayout.HORIZONTAL
+        titleRow.gravity = Gravity.CENTER_VERTICAL
+        val name = TextView(this)
+        name.text = palette.name
+        name.textSize = 12f
+        name.setTextColor(palette.text)
+        name.setTypeface(name.typeface, Typeface.BOLD)
+        name.maxLines = 1
+        name.ellipsize = TextUtils.TruncateAt.END
+        titleRow.addView(name, LinearLayout.LayoutParams(0, dp(20), 1f))
+
+        val check = TextView(this)
+        check.text = "✓"
+        check.textSize = 12f
+        check.gravity = Gravity.CENTER
+        check.visibility = View.GONE
+        titleRow.addView(check, LinearLayout.LayoutParams(dp(21), dp(21)))
+        body.addView(titleRow, matchWrap())
+
+        val swatchBar = LinearLayout(this)
+        swatchBar.orientation = LinearLayout.HORIZONTAL
+        swatchBar.gravity = Gravity.CENTER_VERTICAL
+        swatchBar.setPadding(dp(7), 0, dp(6), 0)
+        swatchBar.background = roundedBackground(palette.background, 14)
+        val dotColors = intArrayOf(
+            palette.surface,
+            palette.accent,
+            palette.secondaryAccent,
         )
-        val title = TextView(this)
-        title.text = palette.name
-        title.setTextColor(palette.text)
-        title.textSize = 12f
-        title.setPadding(dp(8), 0, 0, 0)
-        layout.addView(title, LinearLayout.LayoutParams(0, matchHeight(), 1f))
-        card.addView(layout)
+        for (color in dotColors)
+        {
+            val dot = View(this)
+            dot.background = circleBackground(color)
+            val dotParams = LinearLayout.LayoutParams(dp(11), dp(11))
+            dotParams.marginEnd = dp(5)
+            swatchBar.addView(dot, dotParams)
+        }
+        val toneBadge = TextView(this)
+        toneBadge.text = if (palette.isDark) "DARK" else "LIGHT"
+        toneBadge.textSize = 8f
+        toneBadge.setTypeface(toneBadge.typeface, Typeface.BOLD)
+        toneBadge.setTextColor(palette.text)
+        toneBadge.gravity = Gravity.CENTER
+        toneBadge.background = roundedBackground(palette.surface, 9)
+        toneBadge.setPadding(dp(6), dp(2), dp(6), dp(2))
+        val badgeParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            dp(17),
+        )
+        badgeParams.marginStart = dp(2)
+        swatchBar.addView(toneBadge, badgeParams)
+        body.addView(swatchBar, matchWrap(top = 7))
+        card.addView(
+            body,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        themeCards[palette.id] = ThemeCardBinding(card, palette, check)
         card.setOnClickListener(
             {
                 theme = WidgetTheme(
@@ -224,25 +435,81 @@ class MainActivity : AppCompatActivity()
         return card
     }
 
-    private fun label(text: String, size: Float, bold: Boolean): TextView
+    private fun themeCardParams(leftColumn: Boolean): LinearLayout.LayoutParams
+    {
+        val params = LinearLayout.LayoutParams(0, dp(82), 1f)
+        if (leftColumn)
+        {
+            params.marginEnd = dp(8)
+        }
+        return params
+    }
+
+    private fun sliderHeading(title: String, value: String): Pair<LinearLayout, TextView>
+    {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.addView(primaryLabel(title, 13f, true), LinearLayout.LayoutParams(0, dp(22), 1f))
+        val valueView = accentLabel(value, 12f, true)
+        row.addView(valueView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            dp(22),
+        ))
+        return Pair(row, valueView)
+    }
+
+    private fun primaryLabel(text: String, size: Float, bold: Boolean): TextView
     {
         val view = TextView(this)
         view.text = text
         view.textSize = size
-        view.setTextColor(ContextCompat.getColor(this, R.color.studio_text))
         if (bold)
         {
-            view.setTypeface(view.typeface, android.graphics.Typeface.BOLD)
+            view.setTypeface(view.typeface, Typeface.BOLD)
         }
+        primaryTextViews.add(view)
         return view
     }
 
-    private fun slider(from: Float, to: Float, value: Float, step: Float): Slider
+    private fun mutedLabel(text: String, size: Float): TextView
+    {
+        val view = TextView(this)
+        view.text = text
+        view.textSize = size
+        mutedTextViews.add(view)
+        return view
+    }
+
+    private fun accentLabel(text: String, size: Float, bold: Boolean): TextView
+    {
+        val view = TextView(this)
+        view.text = text
+        view.textSize = size
+        if (bold)
+        {
+            view.setTypeface(view.typeface, Typeface.BOLD)
+        }
+        accentTextViews.add(view)
+        return view
+    }
+
+    private fun styleButton(button: MaterialButton)
+    {
+        button.isAllCaps = false
+        button.cornerRadius = dp(18)
+        button.minHeight = dp(44)
+        button.insetTop = 0
+        button.insetBottom = 0
+        button.textSize = 13f
+    }
+
+    private fun slider(from: Float, to: Float, value: Float): Slider
     {
         val slider = Slider(this)
         slider.valueFrom = from
         slider.valueTo = to
-        slider.stepSize = step
+        slider.stepSize = 1f
         slider.value = value.coerceIn(from, to)
         return slider
     }
@@ -256,12 +523,106 @@ class MainActivity : AppCompatActivity()
 
     private fun renderStudio()
     {
+        updateSystemBars()
+        studioRoot.setBackgroundColor(theme.background)
+        primaryTextViews.forEach(
+            {
+                it.setTextColor(theme.text)
+            },
+        )
+        mutedTextViews.forEach(
+            {
+                it.setTextColor(theme.mutedText)
+            },
+        )
+        accentTextViews.forEach(
+            {
+                it.setTextColor(theme.accent)
+            },
+        )
+        sectionCards.forEach(
+            {
+                it.setCardBackgroundColor(theme.surface)
+                it.setStrokeColor(ColorStateList.valueOf(hairline(theme.mutedText)))
+            },
+        )
+        themeCards.values.forEach(
+            {
+                binding ->
+                val selected = binding.palette.id == theme.themeId
+                binding.card.strokeWidth = dp(if (selected) 2.5f else 1f)
+                binding.card.setStrokeColor(ColorStateList.valueOf(
+                    if (selected) theme.accent else hairline(binding.palette.mutedText),
+                ))
+                binding.check.visibility = if (selected) View.VISIBLE else View.GONE
+                binding.check.background = circleBackground(theme.accent)
+                binding.check.setTextColor(binding.palette.text)
+            },
+        )
+
+        doneButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
+        doneButton.setTextColor(theme.text)
+        galleryButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
+        galleryButton.setTextColor(theme.text)
+        removeButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
+        removeButton.setStrokeColor(ColorStateList.valueOf(theme.accent))
+        removeButton.setTextColor(theme.accent)
+        removeButton.visibility = if (theme.widgetPhotoPath == null) View.GONE else View.VISIBLE
+
         scrimSlider.value = theme.scrimOpacity * 100f
         blurSlider.value = theme.blurRadius.toFloat()
+        scrimValue.text = "${(theme.scrimOpacity * 100).toInt()}%"
+        blurValue.text = "${theme.blurRadius}px"
+        styleSlider(scrimSlider)
+        styleSlider(blurSlider)
         preview.update(theme, WidgetPhotoRenderer.render(theme))
     }
 
-    private fun importGalleryPhoto(uri: android.net.Uri): WidgetTheme
+    @Suppress("DEPRECATION")
+    private fun updateSystemBars()
+    {
+        window.statusBarColor = theme.background
+        window.navigationBarColor = theme.background
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.isAppearanceLightStatusBars = !theme.palette.isDark
+        controller.isAppearanceLightNavigationBars = !theme.palette.isDark
+    }
+
+    private fun styleSlider(slider: Slider)
+    {
+        slider.thumbTintList = ColorStateList.valueOf(theme.accent)
+        slider.trackActiveTintList = ColorStateList.valueOf(theme.accent)
+        slider.trackInactiveTintList = ColorStateList.valueOf(hairline(theme.mutedText))
+    }
+
+    private fun hairline(color: Int): Int
+    {
+        return Color.argb(
+            74,
+            Color.red(color),
+            Color.green(color),
+            Color.blue(color),
+        )
+    }
+
+    private fun roundedBackground(color: Int, radiusDp: Int): GradientDrawable
+    {
+        val background = GradientDrawable()
+        background.shape = GradientDrawable.RECTANGLE
+        background.cornerRadius = dp(radiusDp).toFloat()
+        background.setColor(color)
+        return background
+    }
+
+    private fun circleBackground(color: Int): GradientDrawable
+    {
+        val background = GradientDrawable()
+        background.shape = GradientDrawable.OVAL
+        background.setColor(color)
+        return background
+    }
+
+    private fun importGalleryPhoto(uri: Uri): WidgetTheme
     {
         val directory = File(filesDir, "theme")
         if (!directory.exists() && !directory.mkdirs())
@@ -390,27 +751,24 @@ class MainActivity : AppCompatActivity()
         return (value * resources.displayMetrics.density).toInt()
     }
 
-    private fun matchWidth(): Int
+    private fun dp(value: Float): Int
     {
-        return LinearLayout.LayoutParams.MATCH_PARENT
-    }
-
-    private fun matchHeight(): Int
-    {
-        return LinearLayout.LayoutParams.MATCH_PARENT
+        return (value * resources.displayMetrics.density).roundToInt()
     }
 
     private fun matchWrap(top: Int = 0): LinearLayout.LayoutParams
     {
-        val params = LinearLayout.LayoutParams(matchWidth(), LinearLayout.LayoutParams.WRAP_CONTENT)
+        val params = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
         params.topMargin = dp(top)
         return params
     }
 
-    private fun weightedCardParams(): LinearLayout.LayoutParams
+    private fun LinearLayout.LayoutParams.applyMargin(top: Int): LinearLayout.LayoutParams
     {
-        val params = LinearLayout.LayoutParams(0, dp(56), 1f)
-        params.marginEnd = dp(8)
-        return params
+        topMargin = dp(top)
+        return this
     }
 }

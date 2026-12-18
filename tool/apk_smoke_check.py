@@ -1,5 +1,6 @@
 import pathlib
 import sys
+import xml.etree.ElementTree as ET
 import zipfile
 
 
@@ -14,6 +15,27 @@ APK_PATH = (
     / "debug"
     / "app-debug.apk"
 )
+LAYOUT_PATH = ROOT / "android" / "app" / "src" / "main" / "res" / "layout"
+
+REMOTE_VIEW_TAGS = {
+    "FrameLayout",
+    "LinearLayout",
+    "RelativeLayout",
+    "GridLayout",
+    "ImageView",
+    "TextView",
+    "Button",
+    "ImageButton",
+    "ProgressBar",
+    "ListView",
+    "GridView",
+    "StackView",
+    "ViewFlipper",
+    "AdapterViewFlipper",
+    "AnalogClock",
+    "Chronometer",
+    "ViewStub",
+}
 
 REQUIRED_ENTRIES = [
     "AndroidManifest.xml",
@@ -27,7 +49,18 @@ REQUIRED_ARSC_RESOURCES = [
     b"widget_bg",
     b"routine_widget_info",
     b"ic_vec_lotus",
+    b"ic_vec_diya",
+    b"ic_vec_runner",
+    b"ic_vec_temple",
+    b"ic_vec_laptop",
+    b"ic_vec_dumbbell",
+    b"ic_vec_book",
     b"ic_vec_trophy",
+    b"ic_vec_terminal",
+    b"ic_vec_journal",
+    b"ic_vec_game",
+    b"ic_vec_moon",
+    b"ic_vec_palette",
 ]
 
 REQUIRED_DEX_SYMBOLS = [
@@ -37,6 +70,8 @@ REQUIRED_DEX_SYMBOLS = [
     b"ReminderReceiver;",
     b"BootReceiver;",
     b"MainActivity;",
+    b"WidgetPreviewView;",
+    b"WidgetIconRenderer;",
     b"RoutineSchedule;",
     b"ThemeCatalog;",
     b"WidgetTheme;",
@@ -52,7 +87,29 @@ FORBIDDEN_ENTRIES = (
 )
 
 
+def check_remote_view_layouts() -> bool:
+    for layout_path in sorted(LAYOUT_PATH.glob("widget_*.xml")):
+        try:
+            root = ET.parse(layout_path).getroot()
+        except ET.ParseError as error:
+            print(f"ERROR: invalid widget layout {layout_path}: {error}", file=sys.stderr)
+            return False
+        for element in root.iter():
+            tag = element.tag.rsplit("}", 1)[-1]
+            if tag not in REMOTE_VIEW_TAGS:
+                relative_path = layout_path.relative_to(ROOT)
+                print(
+                    f"ERROR: unsupported @RemoteView tag <{tag}> in {relative_path}",
+                    file=sys.stderr,
+                )
+                return False
+    return True
+
+
 def main() -> int:
+    if not check_remote_view_layouts():
+        return 1
+
     if not APK_PATH.is_file():
         print(f"ERROR: APK not found at {APK_PATH}", file=sys.stderr)
         return 1

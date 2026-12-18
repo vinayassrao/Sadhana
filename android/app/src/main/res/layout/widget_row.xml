@@ -14,12 +14,12 @@
         android:id="@+id/row_badge_root"
         android:layout_width="32dp"
         android:layout_height="32dp"
-        android:background="@drawable/widget_badge_slate">
+        android:background="@android:color/transparent">
 
         <ImageView
             android:id="@+id/row_badge"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:layout_gravity="center"
             android:contentDescription="@null" />
     </FrameLayout>
