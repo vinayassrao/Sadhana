@@ -24,12 +24,45 @@ class ThemeCatalogTest
                 "Sakura Silk",
                 "Cyber Moss",
             ),
-            ThemeCatalog.curatedThemes.map(
+            ThemeCatalog.curatedThemes.take(11).map(
                 {
                     palette -> palette.name
                 },
             ),
         )
+    }
+
+    @Test
+    fun exposesThirtyOneUniqueThemesWithExpectedLightAndDarkCounts()
+    {
+        val themes = ThemeCatalog.curatedThemes
+
+        assertEquals(31, themes.size)
+        assertEquals(
+            31,
+            themes.map(
+                {
+                    palette -> palette.id
+                },
+            ).toSet().size,
+        )
+        assertEquals(
+            17,
+            themes.count(
+                {
+                    palette -> palette.isDark
+                },
+            ),
+        )
+        assertEquals(
+            14,
+            themes.count(
+                {
+                    palette -> !palette.isDark
+                },
+            ),
+        )
+        assertEquals(0xffc81d25.toInt(), ThemeCatalog.paletteFor("sacred_kumkum").accent)
     }
 
     @Test

@@ -56,6 +56,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
+                    android:fontFamily="@font/cinzel_semibold"
                     android:text="Sadhana"
                     android:textColor="#F8FAFC"
                     android:textSize="19sp"
@@ -87,6 +88,16 @@
             </LinearLayout>
 
         </LinearLayout>
+
+        <ViewFlipper
+            android:id="@+id/widget_motivation_flipper"
+            android:layout_width="match_parent"
+            android:layout_height="62dp"
+            android:layout_marginTop="2dp"
+            android:autoStart="true"
+            android:flipInterval="8000"
+            android:inAnimation="@anim/slide_in_right_soft"
+            android:outAnimation="@anim/slide_out_left_soft" />
 
         <FrameLayout
             android:id="@+id/widget_header_divider"

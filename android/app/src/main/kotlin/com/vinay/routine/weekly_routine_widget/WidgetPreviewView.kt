@@ -8,20 +8,72 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.View
+import android.view.animation.DecelerateInterpolator
+import android.animation.ValueAnimator
 import androidx.core.graphics.ColorUtils
+import androidx.core.content.res.ResourcesCompat
 import java.util.Locale
 
 class WidgetPreviewView(context: Context) : View(context)
 {
     private var theme = WidgetTheme.initial()
     private var photo: Bitmap? = null
+    private var motivationSlides: List<MotivationSlide> = emptyList()
+    private var motivationSlideIndex = 0
+    private var motivationSlideProgress = 1f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val flipHandler = Handler(Looper.getMainLooper())
+    private val flipRunnable = object : Runnable
+    {
+        override fun run()
+        {
+            if (motivationSlides.size > 1)
+            {
+                motivationSlideIndex = (motivationSlideIndex + 1) % motivationSlides.size
+                motivationSlideProgress = 0f
+                val animator = ValueAnimator.ofFloat(0f, 1f)
+                animator.duration = 420
+                animator.interpolator = DecelerateInterpolator()
+                animator.addUpdateListener(
+                    {
+                        animation ->
+                        motivationSlideProgress = animation.animatedValue as Float
+                        invalidate()
+                    },
+                )
+                animator.start()
+            }
+            flipHandler.postDelayed(this, 8000L)
+        }
+    }
 
-    fun update(nextTheme: WidgetTheme, nextPhoto: Bitmap?)
+    fun update(
+        nextTheme: WidgetTheme,
+        nextPhoto: Bitmap?,
+        nextMotivationSlides: List<MotivationSlide>,
+    )
     {
         theme = nextTheme
         photo = nextPhoto
+        motivationSlides = nextMotivationSlides
+        motivationSlideIndex = if (motivationSlides.isEmpty())
+        {
+            0
+        }
+        else
+        {
+            motivationSlideIndex.coerceAtMost(motivationSlides.lastIndex)
+        }
         invalidate()
     }
 
@@ -48,10 +100,22 @@ class WidgetPreviewView(context: Context) : View(context)
         val left = 14f * density
         val right = width - 14f * density
         drawHeader(canvas, left, right, density)
-        drawWeek(canvas, left, right, density)
-        drawModes(canvas, left, right, 96f * density, density)
-        drawFilters(canvas, left, right, 139f * density, density)
-        drawTasks(canvas, left, right, 171f * density, density)
+        val hasMotivation = motivationSlides.isNotEmpty()
+        if (hasMotivation)
+        {
+            drawMotivation(canvas, left, right, 58f * density, density)
+        }
+        val dividerY = if (hasMotivation) 128f * density else 55f * density
+        paint.style = Paint.Style.FILL
+        paint.color = alphaColor(theme.mutedText, 28)
+        canvas.drawRect(left, dividerY, right, dividerY + density, paint)
+        val weekTop = dividerY + 4f * density
+        drawWeek(canvas, left, right, weekTop, density)
+        val modesTop = weekTop + 37f * density
+        drawModes(canvas, left, right, modesTop, density)
+        val filtersTop = modesTop + 43f * density
+        drawFilters(canvas, left, right, filtersTop, density)
+        drawTasks(canvas, left, right, filtersTop + 32f * density, density)
 
         paint.shader = null
         paint.style = Paint.Style.STROKE
@@ -74,8 +138,16 @@ class WidgetPreviewView(context: Context) : View(context)
 
     override fun onDetachedFromWindow()
     {
+        flipHandler.removeCallbacks(flipRunnable)
         photo = null
         super.onDetachedFromWindow()
+    }
+
+    override fun onAttachedToWindow()
+    {
+        super.onAttachedToWindow()
+        flipHandler.removeCallbacks(flipRunnable)
+        flipHandler.postDelayed(flipRunnable, 8000L)
     }
 
     private fun drawHeader(canvas: Canvas, left: Float, right: Float, density: Float)
@@ -98,6 +170,7 @@ class WidgetPreviewView(context: Context) : View(context)
             19f * density,
             theme.text,
             true,
+            typeface = wordmarkTypeface(),
         )
         drawText(
             canvas,
@@ -121,12 +194,74 @@ class WidgetPreviewView(context: Context) : View(context)
             Paint.Align.RIGHT,
             true,
         )
-        paint.style = Paint.Style.FILL
-        paint.color = alphaColor(theme.mutedText, 28)
-        canvas.drawRect(left, 55f * density, right, 56f * density, paint)
     }
 
-    private fun drawWeek(canvas: Canvas, left: Float, right: Float, density: Float)
+    private fun drawMotivation(
+        canvas: Canvas,
+        left: Float,
+        right: Float,
+        top: Float,
+        density: Float,
+    )
+    {
+        val slide = motivationSlides.getOrNull(motivationSlideIndex) ?: return
+        val text = SpannableString(slide.formattedText)
+        val headerLength = slide.header?.length ?: 0
+        if (headerLength > 0)
+        {
+            text.setSpan(
+                ForegroundColorSpan(theme.accent),
+                0,
+                headerLength,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+            text.setSpan(
+                StyleSpan(Typeface.BOLD),
+                0,
+                headerLength,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+        if (headerLength < text.length)
+        {
+            text.setSpan(
+                ForegroundColorSpan(theme.mutedText),
+                headerLength,
+                text.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+        val textPaint = TextPaint(paint)
+        textPaint.color = theme.mutedText
+        textPaint.textSize = 10f * density
+        textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        val layout = StaticLayout.Builder.obtain(
+            text,
+            0,
+            text.length,
+            textPaint,
+            (right - left - 8f * density).toInt().coerceAtLeast(1),
+        )
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .setMaxLines(5)
+            .setIncludePad(false)
+            .setLineSpacing(1f * density, 1f)
+            .build()
+        canvas.save()
+        canvas.clipRect(left, top, right, top + 62f * density)
+        canvas.translate(left + 4f * density + 8f * density * (1f - motivationSlideProgress), top)
+        textPaint.alpha = (166 + 89 * motivationSlideProgress).toInt().coerceIn(0, 255)
+        layout.draw(canvas)
+        canvas.restore()
+    }
+
+    private fun drawWeek(
+        canvas: Canvas,
+        left: Float,
+        right: Float,
+        top: Float,
+        density: Float,
+    )
     {
         val labels = arrayOf("S", "M", "T", "W", "T", "F", "S")
         val progress = intArrayOf(8, 6, 9, 3, 2, 4, 1)
@@ -150,7 +285,7 @@ class WidgetPreviewView(context: Context) : View(context)
                 null,
                 RectF(
                     centerX - bitmapWidth / 2f,
-                    59f * density,
+                    top,
                     centerX + bitmapWidth / 2f,
                     59f * density + bitmapHeight,
                 ),
@@ -424,6 +559,7 @@ class WidgetPreviewView(context: Context) : View(context)
         bold: Boolean,
         align: Paint.Align = Paint.Align.LEFT,
         mono: Boolean = false,
+        typeface: Typeface? = null,
     )
     {
         paint.shader = null
@@ -437,7 +573,7 @@ class WidgetPreviewView(context: Context) : View(context)
         }
         else
         {
-            Typeface.create(Typeface.DEFAULT, style)
+            typeface ?: Typeface.create(Typeface.DEFAULT, style)
         }
         paint.textAlign = align
         val displayText = if (mono) text.uppercase(Locale.US) else text
@@ -459,6 +595,19 @@ class WidgetPreviewView(context: Context) : View(context)
         else
         {
             Color.WHITE
+        }
+    }
+
+    private fun wordmarkTypeface(): Typeface
+    {
+        return try
+        {
+            ResourcesCompat.getFont(context, R.font.cinzel_semibold)
+                ?: Typeface.create("serif", Typeface.NORMAL)
+        }
+        catch (_: android.content.res.Resources.NotFoundException)
+        {
+            Typeface.create("serif", Typeface.NORMAL)
         }
     }
 

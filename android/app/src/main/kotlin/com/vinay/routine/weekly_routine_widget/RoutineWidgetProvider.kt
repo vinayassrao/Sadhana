@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.graphics.Typeface
 import android.widget.RemoteViews
@@ -179,6 +180,36 @@ class RoutineWidgetProvider : AppWidgetProvider()
             store.writeString(SchemaKeys.KEY_WIDGET_DATE, selectedKey)
             val showAll = store.readString(SchemaKeys.KEY_WIDGET_SHOW_ALL).toBoolean()
             val theme = WidgetTheme.read(store.readString(SchemaKeys.KEY_THEME))
+            val motivationSettings = MotivationNoteStore(store).readSettings()
+            val motivationSlides = if (motivationSettings.enabled)
+            {
+                MotivationNoteStore.createSlides(
+                    MotivationNoteStore.parseNotes(motivationSettings.notesRaw),
+                    MotivationNoteStore.parseHeaders(motivationSettings.headersRaw),
+                    LocalDate.now(),
+                )
+            }
+            else
+            {
+                emptyList()
+            }
+            views.removeAllViews(R.id.widget_motivation_flipper)
+            for (slide in motivationSlides)
+            {
+                val noteView = RemoteViews(context.packageName, R.layout.widget_motivation_item)
+                noteView.setTextViewText(
+                    R.id.widget_motivation_text,
+                    styledMotivationText(slide, theme),
+                )
+                views.addView(R.id.widget_motivation_flipper, noteView)
+            }
+            views.setViewVisibility(
+                R.id.widget_motivation_flipper,
+                if (motivationSlides.isEmpty()) android.view.View.GONE else
+                {
+                    android.view.View.VISIBLE
+                },
+            )
             val weekDays = WidgetWeekRange.daysFor(selected)
             val weekProgress = weekDays.map(
                 {
@@ -479,6 +510,40 @@ class RoutineWidgetProvider : AppWidgetProvider()
             {
                 Color.WHITE
             }
+        }
+
+        private fun styledMotivationText(
+            slide: MotivationSlide,
+            theme: WidgetTheme,
+        ): CharSequence
+        {
+            val styled = SpannableString(slide.formattedText)
+            val headerLength = slide.header?.length ?: 0
+            if (headerLength > 0)
+            {
+                styled.setSpan(
+                    ForegroundColorSpan(theme.accent),
+                    0,
+                    headerLength,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+                styled.setSpan(
+                    StyleSpan(Typeface.BOLD),
+                    0,
+                    headerLength,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
+            if (headerLength < styled.length)
+            {
+                styled.setSpan(
+                    ForegroundColorSpan(theme.mutedText),
+                    headerLength,
+                    styled.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
+            return styled
         }
 
         private fun selectedDate(store: KeyValueStore): LocalDate
