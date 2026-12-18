@@ -54,4 +54,18 @@ class WidgetThemeTest
         assertEquals(theme.scrimOpacity, updated.scrimOpacity)
         assertEquals(theme.blurRadius, updated.blurRadius)
     }
+
+    @Test
+    fun zeroBlurRadiusIsValidAndPreserved()
+    {
+        val palette = ThemeCatalog.paletteFor("midnight_ocean")
+        val theme = WidgetTheme(
+            themeId = palette.id,
+            palette = palette,
+            blurRadius = 0,
+        )
+
+        assertEquals(0, theme.blurRadius)
+        assertEquals(0, theme.withBlurRadius(0).blurRadius)
+    }
 }

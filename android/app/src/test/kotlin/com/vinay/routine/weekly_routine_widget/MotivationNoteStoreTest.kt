@@ -1,14 +1,20 @@
 package com.vinay.routine.weekly_routine_widget
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.time.LocalDate
 import java.time.LocalDateTime
 
 class MotivationNoteStoreTest
 {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
     @Test
     fun preservesQuotedMultilineKannadaPoemAndInternalCommas()
     {
@@ -29,6 +35,17 @@ class MotivationNoteStoreTest
         assertEquals(
             listOf("First", "Second", "Third", "Fourth"),
             MotivationNoteStore.parseNotes("First\nSecond, Third\n, Fourth"),
+        )
+    }
+
+    @Test
+    fun ignoresInstructionLinesStartingWithHash()
+    {
+        assertEquals(
+            listOf("First note", "Second note"),
+            MotivationNoteStore.parseNotes(
+                "  # Instructions are not notes\nFirst note\n# Another instruction\nSecond note",
+            ),
         )
     }
 
@@ -67,7 +84,7 @@ class MotivationNoteStoreTest
     fun keepsDailyHeaderFixedWhileQuotesRotateEachHour()
     {
         val date = LocalDate.of(2026, 12, 18)
-        val headers = (0 until 198).map(
+        val headers = (0 until 200).map(
             {
                 index -> "Header $index"
             },
@@ -107,7 +124,7 @@ class MotivationNoteStoreTest
     @Test
     fun selectsDailyHeadersDeterministicallyAndVariesAcrossDays()
     {
-        val headers = (0 until 198).map(
+        val headers = (0 until 200).map(
             {
                 index -> "Header $index"
             },
@@ -166,7 +183,7 @@ class MotivationNoteStoreTest
     fun currentSlideUsesStoredEnabledSetting()
     {
         val store = InMemoryKeyValueStore()
-        val notes = MotivationNoteStore(store)
+        val notes = noteStore(store)
         val now = LocalDateTime.of(2026, 12, 18, 9, 0)
 
         assertTrue(notes.currentSlide(now) != null)
@@ -178,16 +195,105 @@ class MotivationNoteStoreTest
     fun defaultsAreEnabledAndPersistSettingsThroughHomeWidgetPreferences()
     {
         val store = InMemoryKeyValueStore()
-        val notes = MotivationNoteStore(store)
+        val notes = noteStore(store)
         val defaults = notes.readSettings()
         notes.save(false, "One note", "One header")
         val saved = notes.readSettings()
 
         assertTrue(defaults.enabled)
         assertEquals(1, MotivationNoteStore.parseNotes(defaults.notesRaw).size)
-        assertEquals(198, MotivationNoteStore.parseHeaders(defaults.headersRaw).size)
+        assertEquals(200, MotivationNoteStore.parseHeaders(defaults.headersRaw).size)
+        assertTrue(defaults.notesRaw.startsWith("# Lines starting with # are ignored."))
         assertEquals(false, saved.enabled)
         assertEquals("One note", saved.notesRaw)
         assertEquals("One header", saved.headersRaw)
+    }
+
+    @Test
+    fun defaultHeadersContainTwoHundredUniqueKannadaValues()
+    {
+        val settings = noteStore().readSettings()
+        val headers = MotivationNoteStore.parseHeaders(settings.headersRaw)
+
+        assertEquals(200, headers.size)
+        assertEquals(200, headers.toSet().size)
+        assertTrue(
+            headers.any(
+                {
+                    header -> header.startsWith("ಪಚ್ಚುವಿನ ")
+                },
+            ),
+        )
+        assertTrue(
+            headers.any(
+                {
+                    header -> header.startsWith("ಕ್ಷಿತಿಜಳ ")
+                },
+            ),
+        )
+        assertFalse(
+            headers.any(
+                {
+                    header -> header.contains("ಕ್ಷಿತಿಜಾಳ")
+                },
+            ),
+        )
+    }
+
+    @Test
+    fun migratesLegacyEnglishAndMisspelledKannadaHeaders()
+    {
+        val prefs = InMemoryKeyValueStore()
+        val notes = noteStore(prefs)
+        prefs.writeString(
+            "motivation_headers_raw",
+            "Pachu's wonderment, Kshitija's wonderment",
+        )
+        val migratedEnglish = notes.readSettings().headersRaw
+
+        assertEquals(200, MotivationNoteStore.parseHeaders(migratedEnglish).size)
+        assertTrue(migratedEnglish.contains("ಕ್ಷಿತಿಜಳ ಒಲವು"))
+        assertFalse(migratedEnglish.contains("Kshitija"))
+
+        prefs.writeString("motivation_headers_raw", "ಪಚ್ಚುವಿನ ಒಲವು, ಕ್ಷಿತಿಜಾಳ ಒಲವು")
+        val migratedKannada = notes.readSettings().headersRaw
+
+        assertEquals(200, MotivationNoteStore.parseHeaders(migratedKannada).size)
+        assertTrue(migratedKannada.contains("ಕ್ಷಿತಿಜಳ ಒಲವು"))
+        assertFalse(migratedKannada.contains("ಕ್ಷಿತಿಜಾಳ"))
+    }
+
+    @Test
+    fun readsAndWritesMotivationNotesAsUtf8File()
+    {
+        val store = noteStore()
+        val contents = "# Notes instructions\n\"ಮೊದಲ ಸಾಲು,\nಎರಡನೇ ಸಾಲು\""
+
+        store.saveNotesFile(contents)
+
+        assertEquals(contents, store.readSettings().notesRaw)
+        assertEquals(
+            listOf("ಮೊದಲ ಸಾಲು,\nಎರಡನೇ ಸಾಲು"),
+            MotivationNoteStore.parseNotes(store.readSettings().notesRaw),
+        )
+    }
+
+    @Test
+    fun migratesExistingPreferenceNotesIntoTheSeededFile()
+    {
+        val prefs = InMemoryKeyValueStore()
+        prefs.writeString("motivation_raw", "Existing note")
+        val settings = noteStore(prefs).readSettings()
+
+        assertTrue(settings.notesRaw.startsWith("# Lines starting with # are ignored."))
+        assertEquals(
+            listOf("Existing note"),
+            MotivationNoteStore.parseNotes(settings.notesRaw),
+        )
+    }
+
+    private fun noteStore(store: KeyValueStore = InMemoryKeyValueStore()): MotivationNoteStore
+    {
+        return MotivationNoteStore(store, temporaryFolder.root)
     }
 }

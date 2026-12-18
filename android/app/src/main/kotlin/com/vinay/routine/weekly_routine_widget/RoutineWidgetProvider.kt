@@ -14,7 +14,9 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.graphics.Typeface
 import android.widget.RemoteViews
+import android.util.Log
 import androidx.core.graphics.ColorUtils
+import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -181,7 +183,15 @@ class RoutineWidgetProvider : AppWidgetProvider()
             store.writeString(SchemaKeys.KEY_WIDGET_DATE, selectedKey)
             val showAll = store.readString(SchemaKeys.KEY_WIDGET_SHOW_ALL).toBoolean()
             val theme = WidgetTheme.read(store.readString(SchemaKeys.KEY_THEME))
-            val motivationSlide = MotivationNoteStore(store).currentSlide(LocalDateTime.now())
+            val motivationSlide = try
+            {
+                MotivationNoteStore(store, context.filesDir).currentSlide(LocalDateTime.now())
+            }
+            catch (error: IOException)
+            {
+                Log.e(TAG, "Could not read ${MotivationNoteStore.NOTES_FILE_NAME}", error)
+                null
+            }
             views.setTextViewText(
                 R.id.widget_motivation_text,
                 motivationSlide?.let(
@@ -579,6 +589,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
 
         private val DATE_KEY_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
         private val dayLetters = arrayOf("S", "M", "T", "W", "T", "F", "S")
+        private const val TAG = "RoutineWidgetProvider"
         private val dayRingIds = intArrayOf(
             R.id.widget_day_dash_0,
             R.id.widget_day_dash_1,

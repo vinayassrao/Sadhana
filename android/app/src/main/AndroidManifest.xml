@@ -58,6 +58,12 @@
             android:taskAffinity=""
             android:theme="@style/WidgetDialogHostTheme" />
 
+        <activity
+            android:name=".NotesEditorActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".RoutineWidgetService"
             android:exported="false"

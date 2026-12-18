@@ -422,7 +422,7 @@ class WidgetPreviewView(context: Context) : View(context)
             )
             if (task.reminder)
             {
-                drawReminder(canvas, right - 46f * density, rowTop, density)
+                drawReminder(canvas, right - 76f * density, rowTop, density)
             }
             drawCheck(
                 canvas,

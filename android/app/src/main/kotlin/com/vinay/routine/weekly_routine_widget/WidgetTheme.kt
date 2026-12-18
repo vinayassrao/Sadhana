@@ -87,7 +87,7 @@ data class WidgetTheme(
         const val MIN_SCRIM_OPACITY = 0.20f
         const val MAX_SCRIM_OPACITY = 0.85f
         const val DEFAULT_BLUR_RADIUS = 18
-        const val MIN_BLUR_RADIUS = 6
+        const val MIN_BLUR_RADIUS = 0
         const val MAX_BLUR_RADIUS = 32
 
         fun initial(): WidgetTheme

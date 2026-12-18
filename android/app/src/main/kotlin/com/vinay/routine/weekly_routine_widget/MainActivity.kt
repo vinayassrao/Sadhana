@@ -17,7 +17,6 @@ import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -26,7 +25,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SwitchCompat
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.res.ResourcesCompat
@@ -72,7 +70,9 @@ class MainActivity : AppCompatActivity()
     private lateinit var scrimValue: TextView
     private lateinit var blurValue: TextView
     private lateinit var saveButton: MaterialButton
-    private lateinit var notesButton: MaterialButton
+    private lateinit var notesFileButton: MaterialButton
+    private lateinit var motivationEnabledSwitch: SwitchCompat
+    private lateinit var motivationCountSubtitle: TextView
     private lateinit var galleryButton: MaterialButton
     private lateinit var removeButton: MaterialButton
     private lateinit var accentNameView: TextView
@@ -153,9 +153,22 @@ class MainActivity : AppCompatActivity()
             SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
                 .readString(SchemaKeys.KEY_THEME),
         )
-        motivationSettings = MotivationNoteStore(
-            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
-        ).readSettings()
+        motivationSettings = try
+        {
+            MotivationNoteStore(
+                SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
+                filesDir,
+            ).readSettings()
+        }
+        catch (error: IOException)
+        {
+            Toast.makeText(
+                this,
+                "Could not read ${MotivationNoteStore.NOTES_FILE_NAME}: ${error.message}",
+                Toast.LENGTH_LONG,
+            ).show()
+            MotivationNoteSettings(false, "", "")
+        }
         theme = savedInstanceState?.getString(DRAFT_THEME_STATE)
             ?.let(
                 {
@@ -174,6 +187,34 @@ class MainActivity : AppCompatActivity()
         super.onSaveInstanceState(outState)
         outState.putString(DRAFT_THEME_STATE, theme.toJson())
         outState.putStringArrayList(DRAFT_PHOTO_FILES_STATE, ArrayList(draftPhotoFiles))
+    }
+
+    override fun onResume()
+    {
+        super.onResume()
+        if (this::motivationEnabledSwitch.isInitialized)
+        {
+            try
+            {
+                motivationSettings = MotivationNoteStore(
+                    SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
+                    filesDir,
+                ).readSettings()
+                motivationEnabledSwitch.setOnCheckedChangeListener(null)
+                motivationEnabledSwitch.isChecked = motivationSettings.enabled
+                bindMotivationEnabledSwitch()
+                updateMotivationCount()
+                refreshMotivationPreview()
+            }
+            catch (error: IOException)
+            {
+                Toast.makeText(
+                    this,
+                    "Could not read ${MotivationNoteStore.NOTES_FILE_NAME}: ${error.message}",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
     }
 
     override fun onDestroy()
@@ -235,18 +276,6 @@ class MainActivity : AppCompatActivity()
         titleColumn.addView(subtitle, matchWrap(top = 2))
         header.addView(titleColumn, LinearLayout.LayoutParams(0, dp(54), 1f))
 
-        notesButton = MaterialButton(this)
-        notesButton.text = "Notes"
-        styleButton(notesButton)
-        notesButton.setOnClickListener(
-            {
-                showMotivationDialog()
-            },
-        )
-        val notesParams = LinearLayout.LayoutParams(dp(72), dp(42))
-        notesParams.marginEnd = dp(6)
-        header.addView(notesButton, notesParams)
-
         saveButton = MaterialButton(this)
         saveButton.text = "Save"
         styleButton(saveButton)
@@ -268,6 +297,7 @@ class MainActivity : AppCompatActivity()
         buildAccentSection(content)
         buildThemeSection(content)
         buildPhotoControlsSection(content)
+        buildMotivationSection(content)
 
         scroll.addView(
             content,
@@ -375,11 +405,15 @@ class MainActivity : AppCompatActivity()
         {
             val row = LinearLayout(this)
             row.orientation = LinearLayout.HORIZONTAL
-            row.addView(themeCards.getValue(palettes[index].id).card, themeCardParams(true))
+            val leftCard = themeCards.getValue(palettes[index].id).card
+            (leftCard.parent as? ViewGroup)?.removeView(leftCard)
+            row.addView(leftCard, themeCardParams(true))
             if (index + 1 < palettes.size)
             {
+                val rightCard = themeCards.getValue(palettes[index + 1].id).card
+                (rightCard.parent as? ViewGroup)?.removeView(rightCard)
                 row.addView(
-                    themeCards.getValue(palettes[index + 1].id).card,
+                    rightCard,
                     themeCardParams(false),
                 )
             }
@@ -582,77 +616,60 @@ class MainActivity : AppCompatActivity()
         content.addView(card, matchWrap(top = 16))
     }
 
-    private fun styleMotivationInput(input: EditText)
+    private fun buildMotivationSection(content: LinearLayout)
     {
-        input.setTextColor(theme.text)
-        input.setHintTextColor(theme.mutedText)
-        input.textSize = 12f
-        input.setPadding(dp(12), dp(10), dp(12), dp(10))
-        input.background = roundedBackground(theme.background, 12)
-    }
+        val card = createSectionCard()
+        val body = sectionBody(card)
+        addSectionHeading(body, "Notes", "Motivation text for your widget")
 
-    private fun showMotivationDialog()
-    {
-        val content = LinearLayout(this)
-        content.orientation = LinearLayout.VERTICAL
-        content.setPadding(dp(20), dp(8), dp(20), dp(4))
-
-        val enabledSwitch = SwitchCompat(this)
-        enabledSwitch.text = "Show notes on widget"
-        enabledSwitch.isChecked = motivationSettings.enabled
-        enabledSwitch.setTextColor(theme.text)
-        content.addView(enabledSwitch, matchWrap())
-
-        val notesInput = EditText(this)
-        notesInput.setText(motivationSettings.notesRaw)
-        notesInput.hint = "One note per line or comma; wrap multi-line poems in quotes"
-        notesInput.minLines = 5
-        notesInput.maxLines = 10
-        notesInput.gravity = Gravity.TOP or Gravity.START
-        notesInput.inputType =
-            android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        styleMotivationInput(notesInput)
-        content.addView(notesInput, matchWrap(top = 12))
-
-        val scroll = ScrollView(this)
-        scroll.addView(
-            content,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
+        motivationEnabledSwitch = SwitchCompat(this)
+        motivationEnabledSwitch.text = "Show on widget"
+        motivationEnabledSwitch.isChecked = motivationSettings.enabled
+        motivationEnabledSwitch.setTextColor(theme.text)
+        bindMotivationEnabledSwitch()
+        motivationCountSubtitle = mutedLabel("", 11f)
+        body.addView(motivationEnabledSwitch, matchWrap(top = 8))
+        body.addView(
+            motivationCountSubtitle,
+            matchWrap(top = 1),
         )
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Motivation Notes")
-            .setView(scroll)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save", null)
-            .create()
-        dialog.setOnShowListener(
+
+        notesFileButton = MaterialButton(this)
+        notesFileButton.text = "Open Notes File"
+        styleButton(notesFileButton)
+        notesFileButton.setOnClickListener(
             {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(
-                    {
-                        val updatedSettings = motivationSettings.copy(
-                            enabled = enabledSwitch.isChecked,
-                            notesRaw = notesInput.text.toString(),
-                        )
-                        MotivationNoteStore(
-                            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
-                        ).save(
-                            updatedSettings.enabled,
-                            updatedSettings.notesRaw,
-                            updatedSettings.headersRaw,
-                        )
-                        motivationSettings = updatedSettings
-                        refreshMotivationPreview()
-                        RoutineWidgetProvider.refreshAll(this)
-                        dialog.dismiss()
-                    },
-                )
+                startActivity(Intent(this, NotesEditorActivity::class.java))
             },
         )
-        dialog.show()
+        body.addView(notesFileButton, matchWrap(top = 8))
+        updateMotivationCount()
+        content.addView(card, matchWrap(top = 16))
+    }
+
+    private fun bindMotivationEnabledSwitch()
+    {
+        motivationEnabledSwitch.setOnCheckedChangeListener(
+            {
+                _,
+                enabled ->
+                MotivationNoteStore(
+                    SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
+                    filesDir,
+                ).setEnabled(enabled)
+                motivationSettings = motivationSettings.copy(enabled = enabled)
+                refreshMotivationPreview()
+                RoutineWidgetProvider.refreshAll(this)
+            },
+        )
+    }
+
+    private fun updateMotivationCount()
+    {
+        val noteCount = MotivationNoteStore.parseNotes(motivationSettings.notesRaw).size
+        val noteLabel = if (noteCount == 1) "note" else "notes"
+        motivationCountSubtitle.text =
+            "$noteCount $noteLabel in ${MotivationNoteStore.NOTES_FILE_NAME}"
     }
 
     private fun currentMotivationSlide(): MotivationSlide?
@@ -963,11 +980,12 @@ class MainActivity : AppCompatActivity()
         }
         saveButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
         saveButton.setTextColor(accentTextColor)
-        notesButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
-        notesButton.strokeWidth = dp(1)
-        notesButton.setStrokeColor(ColorStateList.valueOf(hairline(theme.mutedText)))
-        notesButton.setTextColor(theme.mutedText)
+        notesFileButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
+        notesFileButton.strokeWidth = dp(1)
+        notesFileButton.setStrokeColor(ColorStateList.valueOf(hairline(theme.mutedText)))
+        notesFileButton.setTextColor(theme.accent)
         logoBadge.background = logoBadgeBackground()
+        motivationEnabledSwitch.setTextColor(theme.text)
         galleryButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
         galleryButton.setTextColor(accentTextColor)
         removeButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
@@ -1035,8 +1053,8 @@ class MainActivity : AppCompatActivity()
 
     private fun logoBadgeBackground(): GradientDrawable
     {
-        val background = roundedBackground(Color.rgb(19, 8, 10), 10)
-        background.setStroke(dp(1), hairline(theme.mutedText))
+        val background = roundedBackground(Color.rgb(250, 245, 236), 10)
+        background.setStroke(dp(1), Color.argb(36, 23, 22, 20))
         return background
     }
 

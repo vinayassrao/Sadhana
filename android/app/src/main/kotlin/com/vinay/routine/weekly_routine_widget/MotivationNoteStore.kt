@@ -1,5 +1,7 @@
 package com.vinay.routine.weekly_routine_widget
 
+import java.io.File
+import java.io.IOException
 import java.time.LocalDateTime
 import kotlin.random.Random
 
@@ -15,22 +17,38 @@ data class MotivationSlide(
     val formattedText: String,
 )
 
-class MotivationNoteStore(private val store: KeyValueStore)
+class MotivationNoteStore(
+    private val store: KeyValueStore,
+    filesDir: File,
+)
 {
+    private val notesFile = File(filesDir, NOTES_FILE_NAME)
+
     fun readSettings(): MotivationNoteSettings
     {
         return MotivationNoteSettings(
             enabled = store.readString(KEY_ENABLED)?.toBoolean() ?: true,
-            notesRaw = store.readString(KEY_NOTES) ?: DEFAULT_NOTES_RAW,
-            headersRaw = store.readString(KEY_HEADERS) ?: DEFAULT_HEADERS_RAW,
+            notesRaw = readNotesFile(),
+            headersRaw = readHeadersRaw(),
         )
+    }
+
+    fun setEnabled(enabled: Boolean)
+    {
+        store.writeString(KEY_ENABLED, enabled.toString())
+    }
+
+    fun saveNotesFile(notesRaw: String)
+    {
+        ensureFilesDirectory()
+        notesFile.writeText(notesRaw, Charsets.UTF_8)
     }
 
     fun save(enabled: Boolean, notesRaw: String, headersRaw: String)
     {
-        store.writeString(KEY_ENABLED, enabled.toString())
-        store.writeString(KEY_NOTES, notesRaw)
+        setEnabled(enabled)
         store.writeString(KEY_HEADERS, headersRaw)
+        saveNotesFile(notesRaw)
     }
 
     fun currentSlide(now: LocalDateTime = LocalDateTime.now()): MotivationSlide?
@@ -47,73 +65,192 @@ class MotivationNoteStore(private val store: KeyValueStore)
         )
     }
 
+    private fun readNotesFile(): String
+    {
+        if (!notesFile.exists())
+        {
+            ensureFilesDirectory()
+            val legacyNotes = store.readString(KEY_NOTES)
+            val initialContents = if (legacyNotes.isNullOrBlank())
+            {
+                DEFAULT_NOTES_FILE
+            }
+            else
+            {
+                "$NOTES_FILE_INSTRUCTIONS\n\n$legacyNotes"
+            }
+            notesFile.writeText(initialContents, Charsets.UTF_8)
+        }
+        return notesFile.readText(Charsets.UTF_8)
+    }
+
+    private fun readHeadersRaw(): String
+    {
+        val storedHeaders = store.readString(KEY_HEADERS)
+        if (storedHeaders == null ||
+            storedHeaders.contains(LEGACY_ENGLISH_HEADER, ignoreCase = true) ||
+            storedHeaders.contains(LEGACY_KANNADA_SPELLING)
+        )
+        {
+            store.writeString(KEY_HEADERS, DEFAULT_HEADERS_RAW)
+            return DEFAULT_HEADERS_RAW
+        }
+        return storedHeaders
+    }
+
+    private fun ensureFilesDirectory()
+    {
+        val directory = notesFile.parentFile
+        if (directory != null && !directory.exists() && !directory.mkdirs())
+        {
+            throw IOException("Could not create notes directory")
+        }
+    }
+
     companion object
     {
+        const val NOTES_FILE_NAME = "motivation_notes.txt"
+
         private const val KEY_ENABLED = "motivation_enabled"
         private const val KEY_NOTES = "motivation_raw"
         private const val KEY_HEADERS = "motivation_headers_raw"
-        private val DEFAULT_NOTES_RAW = """
+        private const val LEGACY_ENGLISH_HEADER = "Pachu's wonderment"
+        private const val LEGACY_KANNADA_SPELLING = "ಕ್ಷಿತಿಜಾಳ"
+
+        private val NOTES_FILE_INSTRUCTIONS = """
+# Lines starting with # are ignored.
+# Write short quotes one per line or comma-separated.
+# Wrap multi-line poems in "..." to preserve their line breaks.
+# The header is random daily and the quote rotates hourly.
+""".trimIndent().trim()
+
+        private val DEFAULT_NOTES_FILE = """
+$NOTES_FILE_INSTRUCTIONS
 "ಸದಾ ಮೌನಿ, ವಿನಯಶೀಲ — ಶಾಂತಚಿತ್ತ ನೀನು,
 ನಗೆಯ ನೆವದಿ ನಿನ್ನ ನಸು ಕೆಣಕಲು ನಾನು,
 ತತ್ವದಲೂ ಒಲವ ಹೆಣೆವ ಕವಿಯಾಗುವೆ —
 ಕಂಗಳ ನೋಡಲಾರದೆ ನಾಚಿ ಮೌನಿಯಾಗುವೆ......"
 """.trim()
 
-        private val DEFAULT_HEADERS_RAW = """
-Pachu's wonderment, Kshitija's wonderment, Pachu's adoration, Kshitija's adoration,
-Pachu's solace, Kshitija's solace, Pachu's hush, Kshitija's hush,
-Pachu's radiance, Kshitija's radiance, Pachu's tenderness, Kshitija's tenderness,
-Pachu's serenity, Kshitija's serenity, Pachu's devotion, Kshitija's devotion,
-Pachu's glow, Kshitija's glow, Pachu's sanctuary, Kshitija's sanctuary,
-Pachu's embrace, Kshitija's embrace, Pachu's lullaby, Kshitija's lullaby,
-Pachu's blossom, Kshitija's blossom, Pachu's shimmer, Kshitija's shimmer,
-Pachu's fondness, Kshitija's fondness, Pachu's tranquility, Kshitija's tranquility,
-Pachu's glimmer, Kshitija's glimmer, Pachu's murmur, Kshitija's murmur,
-Pachu's haven, Kshitija's haven, Pachu's affection, Kshitija's affection,
-Pachu's softness, Kshitija's softness, Pachu's sunrise, Kshitija's sunrise,
-Pachu's twilight, Kshitija's twilight, Pachu's daydream, Kshitija's daydream,
-Pachu's essence, Kshitija's essence, Pachu's harmony, Kshitija's harmony,
-Pachu's reverie, Kshitija's reverie, Pachu's candle, Kshitija's candle,
-Pachu's meadow, Kshitija's meadow, Pachu's breeze, Kshitija's breeze,
-Pachu's starlight, Kshitija's starlight, Pachu's moonlight, Kshitija's moonlight,
-Pachu's heartbeat, Kshitija's heartbeat, Pachu's promise, Kshitija's promise,
-Pachu's stillness, Kshitija's stillness, Pachu's comfort, Kshitija's comfort,
-Pachu's bloom, Kshitija's bloom, Pachu's aura, Kshitija's aura,
-Pachu's dusk, Kshitija's dusk, Pachu's dawn, Kshitija's dawn,
-Pachu's gentleness, Kshitija's gentleness, Pachu's poetry, Kshitija's poetry,
-Pachu's lyric, Kshitija's lyric, Pachu's melody, Kshitija's melody,
-Pachu's cadence, Kshitija's cadence, Pachu's rhythm, Kshitija's rhythm,
-Pachu's warmth, Kshitija's warmth, Pachu's light, Kshitija's light,
-Pachu's spark, Kshitija's spark, Pachu's ember, Kshitija's ember,
-Pachu's hearth, Kshitija's hearth, Pachu's shelter, Kshitija's shelter,
-Pachu's harbor, Kshitija's harbor, Pachu's pearl, Kshitija's pearl,
-Pachu's petal, Kshitija's petal, Pachu's dewdrop, Kshitija's dewdrop,
-Pachu's rain, Kshitija's rain, Pachu's mist, Kshitija's mist,
-Pachu's cloud, Kshitija's cloud, Pachu's horizon, Kshitija's horizon,
-Pachu's sky, Kshitija's sky, Pachu's ocean, Kshitija's ocean,
-Pachu's tide, Kshitija's tide, Pachu's wave, Kshitija's wave,
-Pachu's shore, Kshitija's shore, Pachu's garden, Kshitija's garden,
-Pachu's orchard, Kshitija's orchard, Pachu's nectar, Kshitija's nectar,
-Pachu's honey, Kshitija's honey, Pachu's sweetness, Kshitija's sweetness,
-Pachu's charm, Kshitija's charm, Pachu's grace, Kshitija's grace,
-Pachu's poise, Kshitija's poise, Pachu's calm, Kshitija's calm,
-Pachu's peace, Kshitija's peace, Pachu's quiet, Kshitija's quiet,
-Pachu's whisper, Kshitija's whisper, Pachu's sigh, Kshitija's sigh,
-Pachu's breath, Kshitija's breath, Pachu's pulse, Kshitija's pulse,
-Pachu's soul, Kshitija's soul, Pachu's spirit, Kshitija's spirit,
-Pachu's heart, Kshitija's heart, Pachu's gaze, Kshitija's gaze,
-Pachu's glance, Kshitija's glance, Pachu's smile, Kshitija's smile,
-Pachu's blush, Kshitija's blush, Pachu's flutter, Kshitija's flutter,
-Pachu's wish, Kshitija's wish, Pachu's hope, Kshitija's hope,
-Pachu's dream, Kshitija's dream, Pachu's muse, Kshitija's muse,
-Pachu's magic, Kshitija's magic, Pachu's serendipity, Kshitija's serendipity,
-Pachu's destiny, Kshitija's destiny, Pachu's chapter, Kshitija's chapter,
-Pachu's beginning, Kshitija's beginning, Pachu's always, Kshitija's always,
-Pachu's forever, Kshitija's forever
-""".trimIndent()
+        private val DEFAULT_HEADER_SUFFIXES = listOf(
+            "ಒಲವು",
+            "ನಂಬಿಕೆ",
+            "ಸ್ಫೂರ್ತಿ",
+            "ಧೈರ್ಯ",
+            "ಬೆಳಕು",
+            "ಬೆಚ್ಚನೆ",
+            "ಸಾಂತ್ವನ",
+            "ನೆಮ್ಮದಿ",
+            "ಶಕ್ತಿ",
+            "ಆತ್ಮವಿಶ್ವಾಸ",
+            "ಅಭಿಮಾನ",
+            "ಹೆಮ್ಮೆ",
+            "ಆಶೀರ್ವಾದ",
+            "ಹಾರೈಕೆ",
+            "ಆಶಯ",
+            "ಕನಸು",
+            "ಭರವಸೆ",
+            "ಆಸರೆ",
+            "ನೆಲೆ",
+            "ಆಶ್ರಯ",
+            "ಅಪ್ಪುಗೆ",
+            "ಮೃದುತ್ವ",
+            "ಕೋಮಲತೆ",
+            "ಸೌಮ್ಯತೆ",
+            "ಶಾಂತಿ",
+            "ಪ್ರಶಾಂತತೆ",
+            "ಹಿತ",
+            "ಸಮಾಧಾನ",
+            "ಕಾಳಜಿ",
+            "ಮಮತೆ",
+            "ಪ್ರೇಮ",
+            "ಆರಾಧನೆ",
+            "ಹೃದಯ",
+            "ಮನಸು",
+            "ನಗು",
+            "ಸಂತಸ",
+            "ಸಂಭ್ರಮ",
+            "ಕವಿತೆ",
+            "ಮಾತು",
+            "ಪಿಸುಮಾತು",
+            "ಹಾಡು",
+            "ರಾಗ",
+            "ಲಯ",
+            "ಉದಯ",
+            "ಮುಂಜಾವು",
+            "ಬೆಳದಿಂಗಳು",
+            "ಕಾಂತಿ",
+            "ತೇಜಸ್ಸು",
+            "ಹೊಳಪು",
+            "ದೀಪ",
+            "ತಂಗಾಳಿ",
+            "ಇಬ್ಬನಿ",
+            "ಹೂವು",
+            "ಸುಗಂಧ",
+            "ಸಿಹಿ",
+            "ಜೇನು",
+            "ಸೊಬಗು",
+            "ಸಾಂಗತ್ಯ",
+            "ಜೊತೆ",
+            "ಎಂದೆಂದಿಗೂ",
+            "ಪ್ರೋತ್ಸಾಹ",
+            "ಬೆಂಬಲ",
+            "ಸಲಹೆ",
+            "ಮಾರ್ಗದರ್ಶನ",
+            "ಉತ್ಸಾಹ",
+            "ಚೈತನ್ಯ",
+            "ಪ್ರೇರಣೆ",
+            "ಹುಮ್ಮಸ್ಸು",
+            "ಸಕಾರಾತ್ಮಕತೆ",
+            "ಆನಂದ",
+            "ಹರ್ಷ",
+            "ಉಲ್ಲಾಸ",
+            "ನೆನಪು",
+            "ನಲ್ಮೆ",
+            "ಸ್ನೇಹ",
+            "ಆತ್ಮೀಯತೆ",
+            "ಬಾಂಧವ್ಯ",
+            "ಅನುಬಂಧ",
+            "ಪ್ರೀತಿ",
+            "ವಾತ್ಸಲ್ಯ",
+            "ಮೆಚ್ಚುಗೆ",
+            "ಗೌರವ",
+            "ನಿಷ್ಠೆ",
+            "ಸಮರ್ಪಣೆ",
+            "ಹಂಬಲ",
+            "ಆಸೆ",
+            "ಕಿರಣ",
+            "ಹೊಂಬೆಳಕು",
+            "ಅರುಣೋದಯ",
+            "ಸೂರ್ಯೋದಯ",
+            "ಚಂದ್ರಿಕೆ",
+            "ತಾರೆ",
+            "ವಸಂತ",
+            "ಹಸಿರು",
+            "ನಂದನ",
+            "ಕಮಲ",
+            "ಮಲ್ಲಿಗೆ",
+            "ಗಾನ",
+            "ಶುಭಾಶಯ",
+            "ಶಾಶ್ವತ",
+        )
+
+        private val DEFAULT_HEADERS_RAW = DEFAULT_HEADER_SUFFIXES.flatMap(
+            {
+                suffix ->
+                listOf("ಪಚ್ಚುವಿನ $suffix", "ಕ್ಷಿತಿಜಳ $suffix")
+            },
+        ).joinToString(", ")
 
         fun parseNotes(raw: String): List<String>
         {
+            val filteredLines = raw.lineSequence()
+                .filterNot(
+                    {
+                        line -> line.trimStart().startsWith("#")
+                    },
+                )
+                .joinToString("\n")
             val notes = ArrayList<String>()
             val token = StringBuilder()
             var inQuote = false
@@ -128,7 +265,7 @@ Pachu's forever, Kshitija's forever
                 token.setLength(0)
             }
 
-            for (character in raw)
+            for (character in filteredLines)
             {
                 if (character == '"')
                 {

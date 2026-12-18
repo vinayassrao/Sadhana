@@ -54,22 +54,36 @@ object WidgetPhotoRenderer
     private fun renderUncached(path: String, theme: WidgetTheme): Bitmap?
     {
         val source = BitmapFactory.decodeFile(path) ?: return null
-        val pixels = IntArray(source.width * source.height)
-        val scratch = IntArray(pixels.size)
-        source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
-        val radius = (theme.blurRadius / 3).coerceAtLeast(1)
-        for (pass in 0 until 3)
+        val output: Bitmap
+        if (theme.blurRadius <= 0)
         {
-            blurPass(
-                pixels = pixels,
-                scratch = scratch,
-                width = source.width,
-                height = source.height,
-                radius = radius,
-            )
+            val sharpCopy = source.copy(Bitmap.Config.ARGB_8888, true)
+            if (sharpCopy == null)
+            {
+                source.recycle()
+                return null
+            }
+            output = sharpCopy
         }
-        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-        output.setPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+        else
+        {
+            val pixels = IntArray(source.width * source.height)
+            val scratch = IntArray(pixels.size)
+            source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+            val radius = (theme.blurRadius / 3).coerceAtLeast(1)
+            for (pass in 0 until 3)
+            {
+                blurPass(
+                    pixels = pixels,
+                    scratch = scratch,
+                    width = source.width,
+                    height = source.height,
+                    radius = radius,
+                )
+            }
+            output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+            output.setPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+        }
         source.recycle()
 
         val canvas = Canvas(output)
