@@ -63,11 +63,23 @@ class WidgetPreviewView(context: Context) : View(context)
         val right = width - 14f * density
         drawHeader(canvas, left, right, density)
         val hasMotivation = motivationSlide != null
-        if (hasMotivation)
+        val motivationTop = 58f * density
+        val motivationHeight = if (hasMotivation)
         {
-            drawMotivation(canvas, left, right, motivationSlide, 58f * density, density)
+            drawMotivation(canvas, left, right, motivationSlide, motivationTop, density)
         }
-        val dividerY = if (hasMotivation) 128f * density else 55f * density
+        else
+        {
+            0f
+        }
+        val dividerY = if (hasMotivation)
+        {
+            motivationTop + motivationHeight + 8f * density
+        }
+        else
+        {
+            55f * density
+        }
         paint.style = Paint.Style.FILL
         paint.color = alphaColor(theme.mutedText, 28)
         canvas.drawRect(left, dividerY, right, dividerY + density, paint)
@@ -157,9 +169,9 @@ class WidgetPreviewView(context: Context) : View(context)
         slide: MotivationSlide?,
         top: Float,
         density: Float,
-    )
+    ): Float
     {
-        slide ?: return
+        slide ?: return 0f
         val text = SpannableString(slide.formattedText)
         val headerLength = slide.header?.length ?: 0
         if (headerLength > 0)
@@ -203,10 +215,10 @@ class WidgetPreviewView(context: Context) : View(context)
             .setLineSpacing(1f * density, 1f)
             .build()
         canvas.save()
-        canvas.clipRect(left, top, right, top + 62f * density)
         canvas.translate(left + 4f * density, top)
         layout.draw(canvas)
         canvas.restore()
+        return layout.height.toFloat()
     }
 
     private fun drawWeek(
@@ -401,10 +413,28 @@ class WidgetPreviewView(context: Context) : View(context)
                 RectF(badgeLeft, badgeTop, badgeLeft + badgeSize, badgeTop + badgeSize),
                 paint,
             )
+            val textLeft = badgeLeft + badgeSize + 12f * density
+            val textRight = if (task.reminder)
+            {
+                right - 82f * density
+            }
+            else
+            {
+                right - 38f * density
+            }
+            val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+            titlePaint.textSize = 12f * density
+            titlePaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            val title = TextUtils.ellipsize(
+                task.label,
+                titlePaint,
+                (textRight - textLeft).coerceAtLeast(0f),
+                TextUtils.TruncateAt.END,
+            )
             drawText(
                 canvas,
-                task.label,
-                badgeLeft + badgeSize + 12f * density,
+                title.toString(),
+                textLeft,
                 rowTop + 26f * density,
                 12f * density,
                 theme.text,
@@ -422,7 +452,7 @@ class WidgetPreviewView(context: Context) : View(context)
             )
             if (task.reminder)
             {
-                drawReminder(canvas, right - 76f * density, rowTop, density)
+                drawReminder(canvas, right - 76f * density, bounds.centerY(), density)
             }
             drawCheck(
                 canvas,
@@ -435,12 +465,17 @@ class WidgetPreviewView(context: Context) : View(context)
         }
     }
 
-    private fun drawReminder(canvas: Canvas, left: Float, rowTop: Float, density: Float)
+    private fun drawReminder(canvas: Canvas, left: Float, centerY: Float, density: Float)
     {
         val color = alphaColor(theme.accent, 38)
         paint.style = Paint.Style.FILL
         paint.color = color
-        val pill = RectF(left, rowTop + 19f * density, left + 38f * density, rowTop + 38f * density)
+        val pill = RectF(
+            left,
+            centerY - 9.5f * density,
+            left + 38f * density,
+            centerY + 9.5f * density,
+        )
         canvas.drawRoundRect(pill, 99f * density, 99f * density, paint)
         drawText(
             canvas,

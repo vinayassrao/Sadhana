@@ -6,9 +6,13 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.util.LruCache
+import java.io.File
+import kotlin.math.roundToInt
 
 object WidgetPhotoRenderer
 {
+    private const val MAX_SHARP_PHOTO_EDGE = 1280
+
     private data class PhotoKey(
         val path: String,
         val blurRadius: Int,
@@ -32,7 +36,19 @@ object WidgetPhotoRenderer
 
     fun render(theme: WidgetTheme): Bitmap?
     {
-        val path = theme.widgetPhotoPath ?: return null
+        val fullResolutionPath = if (theme.blurRadius <= 0)
+        {
+            theme.photoPath?.takeIf(
+                {
+                    path -> File(path).isFile
+                },
+            )
+        }
+        else
+        {
+            null
+        }
+        val path = fullResolutionPath ?: theme.widgetPhotoPath ?: return null
         val key = PhotoKey(
             path = path,
             blurRadius = theme.blurRadius,
@@ -45,15 +61,23 @@ object WidgetPhotoRenderer
             {
                 return cached
             }
-            val rendered = renderUncached(path, theme) ?: return null
+            val rendered = renderUncached(
+                path,
+                theme,
+                if (fullResolutionPath != null) MAX_SHARP_PHOTO_EDGE else null,
+            ) ?: return null
             cache.put(key, rendered)
             return rendered
         }
     }
 
-    private fun renderUncached(path: String, theme: WidgetTheme): Bitmap?
+    private fun renderUncached(
+        path: String,
+        theme: WidgetTheme,
+        maxEdge: Int?,
+    ): Bitmap?
     {
-        val source = BitmapFactory.decodeFile(path) ?: return null
+        val source = decodeSource(path, maxEdge) ?: return null
         val output: Bitmap
         if (theme.blurRadius <= 0)
         {
@@ -96,6 +120,47 @@ object WidgetPhotoRenderer
         )
         canvas.drawRect(0f, 0f, output.width.toFloat(), output.height.toFloat(), scrim)
         return output
+    }
+
+    private fun decodeSource(path: String, maxEdge: Int?): Bitmap?
+    {
+        if (maxEdge == null)
+        {
+            return BitmapFactory.decodeFile(path)
+        }
+        val bounds = BitmapFactory.Options()
+        bounds.inJustDecodeBounds = true
+        BitmapFactory.decodeFile(path, bounds)
+        val sourceEdge = maxOf(bounds.outWidth, bounds.outHeight)
+        if (sourceEdge <= 0)
+        {
+            return null
+        }
+
+        var sampleSize = 1
+        while (sourceEdge / sampleSize > maxEdge)
+        {
+            sampleSize *= 2
+        }
+        val options = BitmapFactory.Options()
+        options.inSampleSize = sampleSize
+        options.inPreferredConfig = Bitmap.Config.ARGB_8888
+        val decoded = BitmapFactory.decodeFile(path, options) ?: return null
+        val decodedEdge = maxOf(decoded.width, decoded.height)
+        if (decodedEdge <= maxEdge)
+        {
+            return decoded
+        }
+
+        val scale = maxEdge.toFloat() / decodedEdge
+        val targetWidth = (decoded.width * scale).roundToInt().coerceAtLeast(1)
+        val targetHeight = (decoded.height * scale).roundToInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(decoded, targetWidth, targetHeight, true)
+        if (scaled !== decoded)
+        {
+            decoded.recycle()
+        }
+        return scaled
     }
 
     private fun blurPass(

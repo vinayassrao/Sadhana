@@ -269,8 +269,10 @@ class MainActivity : AppCompatActivity()
 
         val titleColumn = LinearLayout(this)
         titleColumn.orientation = LinearLayout.VERTICAL
-        val title = primaryLabel("Sadhana Studio", 22f, true)
+        val title = primaryLabel("Sadhana Studio", 18f, true)
         title.typeface = wordmarkTypeface()
+        title.maxLines = 1
+        title.ellipsize = TextUtils.TruncateAt.END
         val subtitle = mutedLabel("Customize your full-screen home widget", 12f)
         titleColumn.addView(title, matchWrap())
         titleColumn.addView(subtitle, matchWrap(top = 2))
@@ -986,6 +988,21 @@ class MainActivity : AppCompatActivity()
         notesFileButton.setTextColor(theme.accent)
         logoBadge.background = logoBadgeBackground()
         motivationEnabledSwitch.setTextColor(theme.text)
+        val switchStates = arrayOf(
+            intArrayOf(android.R.attr.state_checked),
+            intArrayOf(),
+        )
+        motivationEnabledSwitch.thumbTintList = ColorStateList(
+            switchStates,
+            intArrayOf(theme.accent, theme.mutedText),
+        )
+        motivationEnabledSwitch.trackTintList = ColorStateList(
+            switchStates,
+            intArrayOf(
+                ColorUtils.setAlphaComponent(theme.accent, 115),
+                ColorUtils.setAlphaComponent(theme.mutedText, 72),
+            ),
+        )
         galleryButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
         galleryButton.setTextColor(accentTextColor)
         removeButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
@@ -1127,7 +1144,7 @@ class MainActivity : AppCompatActivity()
             throw IOException("The selected file is not a supported image")
         }
         var sampleSize = 1
-        while (bounds.outWidth / sampleSize > 640 || bounds.outHeight / sampleSize > 640)
+        while (bounds.outWidth / sampleSize > 1080 || bounds.outHeight / sampleSize > 1080)
         {
             sampleSize *= 2
         }
@@ -1146,7 +1163,7 @@ class MainActivity : AppCompatActivity()
             FileOutputStream(widgetPhoto).use(
                 {
                     output ->
-                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 86, output))
+                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output))
                     {
                         throw IOException("Could not create the widget photo")
                     }
