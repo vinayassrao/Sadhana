@@ -20,7 +20,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -111,7 +110,7 @@ class MainActivity : AppCompatActivity()
     private val themeCards = linkedMapOf<String, ThemeCardBinding>()
     private val themeFilterButtons = linkedMapOf<ThemeFilter, MaterialButton>()
     private val accentSwatches = linkedMapOf<Int, AccentSwatchBinding>()
-    private val routineWeekdayButtons = linkedMapOf<Int?, MaterialButton>()
+    private val routineWeekdayButtons = linkedMapOf<Int?, TextView>()
     private val accentPalettes = listOf(
         "solar_ember",
         "sacred_kumkum",
@@ -302,17 +301,12 @@ class MainActivity : AppCompatActivity()
 
         val titleColumn = LinearLayout(this)
         titleColumn.orientation = LinearLayout.VERTICAL
+        titleColumn.gravity = Gravity.CENTER_VERTICAL
         val title = primaryLabel("Sadhana Studio", 18f, true)
         title.typeface = wordmarkTypeface()
         title.maxLines = 1
         title.ellipsize = TextUtils.TruncateAt.END
-        val subtitle = mutedLabel("Customize your full-screen home widget", 11f)
-        subtitle.maxLines = 2
-        subtitle.ellipsize = TextUtils.TruncateAt.END
-        subtitle.setLineSpacing(dp(2).toFloat(), 1f)
         titleColumn.addView(title, matchWrap())
-        titleColumn.addView(subtitle, matchWrap(top = 4))
-        titleColumn.setPadding(0, 0, 0, dp(2))
         val titleColumnParams = LinearLayout.LayoutParams(
             0,
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -334,11 +328,10 @@ class MainActivity : AppCompatActivity()
 
         val tabs = LinearLayout(this)
         tabs.orientation = LinearLayout.HORIZONTAL
-        tabs.setPadding(dp(4), dp(4), dp(4), dp(4))
-        tabs.background = roundedBackground(theme.surface, 18)
         appearanceTabButton = MaterialButton(this)
         appearanceTabButton.text = "Appearance"
         styleButton(appearanceTabButton)
+        appearanceTabButton.minHeight = dp(40)
         appearanceTabButton.setOnClickListener(
             {
                 activeStudioTab = StudioTab.APPEARANCE
@@ -348,6 +341,7 @@ class MainActivity : AppCompatActivity()
         routineTabButton = MaterialButton(this)
         routineTabButton.text = "Routine"
         styleButton(routineTabButton)
+        routineTabButton.minHeight = dp(40)
         routineTabButton.setOnClickListener(
             {
                 activeStudioTab = StudioTab.ROUTINE
@@ -359,9 +353,11 @@ class MainActivity : AppCompatActivity()
             LinearLayout.LayoutParams(0, dp(40), 1f),
         )
         val routineTabParams = LinearLayout.LayoutParams(0, dp(40), 1f)
-        routineTabParams.marginStart = dp(4)
+        routineTabParams.marginStart = dp(8)
         tabs.addView(routineTabButton, routineTabParams)
-        studioRoot.addView(tabs, matchWrap(top = 12))
+        val tabsParams = matchWrap(top = 12)
+        tabsParams.bottomMargin = dp(8)
+        studioRoot.addView(tabs, tabsParams)
 
         appearanceScroll = ScrollView(this)
         appearanceScroll.clipToPadding = false
@@ -444,30 +440,27 @@ class MainActivity : AppCompatActivity()
         actionRow.addView(routineResetButton, resetParams)
         content.addView(actionRow, matchWrap(top = 14))
 
-        val weekdayScroll = HorizontalScrollView(this)
-        weekdayScroll.isHorizontalScrollBarEnabled = false
         val weekdayRow = LinearLayout(this)
         weekdayRow.orientation = LinearLayout.HORIZONTAL
         val weekdays = listOf(
             null to "All",
-            1 to "Mon",
-            2 to "Tue",
-            3 to "Wed",
-            4 to "Thu",
-            5 to "Fri",
-            6 to "Sat",
-            7 to "Sun",
+            7 to "S",
+            1 to "M",
+            2 to "T",
+            3 to "W",
+            4 to "T",
+            5 to "F",
+            6 to "S",
         )
         for ((day, label) in weekdays)
         {
-            val button = MaterialButton(this)
+            val button = TextView(this)
             button.text = label
-            button.isAllCaps = false
-            button.cornerRadius = dp(16)
-            button.minHeight = dp(36)
-            button.insetTop = 0
-            button.insetBottom = 0
-            button.textSize = 12f
+            button.gravity = Gravity.CENTER
+            button.textSize = 11f
+            button.setTypeface(button.typeface, Typeface.BOLD)
+            button.isClickable = true
+            button.isFocusable = true
             button.setOnClickListener(
                 {
                     selectedRoutineWeekday = day
@@ -475,23 +468,31 @@ class MainActivity : AppCompatActivity()
                     renderRoutineTasks()
                 },
             )
-            val buttonParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                dp(36),
-            )
-            if (weekdayRow.childCount > 0)
+            val buttonParams = if (day == null)
             {
-                buttonParams.marginStart = dp(6)
+                LinearLayout.LayoutParams(dp(28), dp(36))
             }
-            weekdayRow.addView(button, buttonParams)
+            else
+            {
+                LinearLayout.LayoutParams(0, dp(36), 1f)
+            }
+            if (day == null)
+            {
+                weekdayRow.addView(button, buttonParams)
+            }
+            else
+            {
+                val cell = FrameLayout(this)
+                cell.addView(
+                    button,
+                    FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER),
+                )
+                weekdayRow.addView(cell, buttonParams)
+            }
             routineWeekdayButtons[day] = button
         }
-        weekdayScroll.addView(
-            weekdayRow,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        )
-        content.addView(weekdayScroll, matchWrap(top = 12))
+        val weekdayRowParams = matchWrap(top = 12)
+        content.addView(weekdayRow, weekdayRowParams)
         routineTaskList = LinearLayout(this)
         routineTaskList.orientation = LinearLayout.VERTICAL
         content.addView(routineTaskList, matchWrap(top = 10))
@@ -528,7 +529,6 @@ class MainActivity : AppCompatActivity()
                 if (routineSelected) theme.accent else hairline(theme.mutedText),
             ),
         )
-        (appearanceTabButton.parent as? View)?.background = roundedBackground(theme.surface, 18)
         appearanceScroll.visibility = if (appearanceSelected) View.VISIBLE else View.GONE
         routineScroll.visibility = if (routineSelected) View.VISIBLE else View.GONE
         saveButton.visibility = if (appearanceSelected) View.VISIBLE else View.GONE
@@ -547,17 +547,14 @@ class MainActivity : AppCompatActivity()
             {
                 (day, button) ->
                 val selected = day == selectedRoutineWeekday
-                button.backgroundTintList = ColorStateList.valueOf(
-                    if (selected) theme.accent else theme.surface,
+                button.background = StudioWeekdayStyle.background(
+                    this,
+                    theme,
+                    selected,
+                    pill = day == null,
                 )
                 button.setTextColor(
                     if (selected) contrastColor(theme.accent) else theme.mutedText,
-                )
-                button.strokeWidth = dp(1)
-                button.setStrokeColor(
-                    ColorStateList.valueOf(
-                        if (selected) theme.accent else hairline(theme.mutedText),
-                    ),
                 )
             },
         )

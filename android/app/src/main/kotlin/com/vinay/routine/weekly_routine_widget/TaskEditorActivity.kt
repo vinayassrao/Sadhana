@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputFilter
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -27,6 +28,11 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.switchmaterial.SwitchMaterial
 import java.util.Locale
+
+private data class SymbolPickerItem(
+    val key: String,
+    val label: String,
+)
 
 class TaskEditorActivity : AppCompatActivity()
 {
@@ -236,16 +242,9 @@ class TaskEditorActivity : AppCompatActivity()
         presets.addView(weekendPreset, weekendParams)
         content.addView(presets, matchWrap(top = 8))
 
-        val weekdayScroll = HorizontalScrollView(this)
-        weekdayScroll.isHorizontalScrollBarEnabled = false
         weekdayChips = LinearLayout(this)
         weekdayChips.orientation = LinearLayout.HORIZONTAL
-        weekdayScroll.addView(
-            weekdayChips,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        )
-        content.addView(weekdayScroll, matchWrap(top = 8))
+        content.addView(weekdayChips, matchWrap(top = 8))
         renderWeekdayChips()
 
         sacredSwitch = SwitchMaterial(this)
@@ -402,15 +401,7 @@ class TaskEditorActivity : AppCompatActivity()
 
     private fun showSymbolPicker()
     {
-        val options = LinkedHashMap<String, String>()
-        for (category in SymbolCategory.values())
-        {
-            for (symbol in SymbolCatalog.byCategory(category))
-            {
-                options[symbol.key] = "${symbol.label} · ${category.name.lowercase(Locale.ROOT)}"
-            }
-        }
-        val builtIns = listOf(
+        val featuredKeys = listOf(
             "lotus",
             "diya",
             "tulsi",
@@ -425,28 +416,258 @@ class TaskEditorActivity : AppCompatActivity()
             "game",
             "spark",
         )
-        for (key in builtIns)
-        {
-            options.putIfAbsent(key, builtInSymbolLabel(key))
-        }
-        val keys = options.keys.toList()
-        val labels = options.values.toTypedArray()
-        val currentIndex = keys.indexOf(selectedSymbolKey).coerceAtLeast(0)
-        AlertDialog.Builder(this)
-            .setTitle("Choose a symbol")
-            .setSingleChoiceItems(
-                labels,
-                currentIndex,
-                {
-                    dialog,
-                    which ->
-                    selectedSymbolKey = keys[which]
-                    renderSelectedSymbol()
-                    dialog.dismiss()
-                },
-            )
+        val pickerRoot = LinearLayout(this)
+        pickerRoot.orientation = LinearLayout.VERTICAL
+        pickerRoot.setPadding(dp(16), dp(12), dp(16), dp(8))
+        pickerRoot.background = roundedBackground(theme.background, 20)
+        val title = TextView(this)
+        title.text = "Choose a symbol"
+        title.textSize = 18f
+        title.setTextColor(theme.text)
+        title.setTypeface(title.typeface, Typeface.BOLD)
+        pickerRoot.addView(title, matchWrap())
+
+        val filterScroll = HorizontalScrollView(this)
+        filterScroll.isHorizontalScrollBarEnabled = false
+        val filterRow = LinearLayout(this)
+        filterRow.orientation = LinearLayout.HORIZONTAL
+        filterScroll.addView(
+            filterRow,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        pickerRoot.addView(filterScroll, matchWrap(top = 12))
+
+        val gridScroll = ScrollView(this)
+        gridScroll.isVerticalScrollBarEnabled = false
+        val grid = LinearLayout(this)
+        grid.orientation = LinearLayout.VERTICAL
+        gridScroll.addView(
+            grid,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        val availableGridHeight = resources.displayMetrics.heightPixels
+            .minus(dp(210))
+            .coerceAtLeast(dp(180))
+            .coerceAtMost(dp(420))
+        val gridScrollParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            availableGridHeight,
+        )
+        gridScrollParams.topMargin = dp(10)
+        pickerRoot.addView(gridScroll, gridScrollParams)
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(pickerRoot)
             .setNegativeButton("Cancel", null)
-            .show()
+            .create()
+        var featuredSelected = selectedSymbolKey in featuredKeys ||
+            SymbolCatalog.byKey(selectedSymbolKey) == null
+        var selectedCategory = if (featuredSelected)
+        {
+            null
+        }
+        else
+        {
+            SymbolCatalog.byKey(selectedSymbolKey)?.category
+        }
+        val filterOptions = ArrayList<Pair<String, SymbolCategory?>>()
+        filterOptions.add("Featured" to null)
+        for (category in SymbolCategory.values())
+        {
+            filterOptions.add(category.name.lowercase(Locale.ROOT).replaceFirstChar(
+                {
+                    character -> character.uppercase()
+                },
+            ) to category)
+        }
+
+        fun renderPicker()
+        {
+            filterRow.removeAllViews()
+            for ((label, category) in filterOptions)
+            {
+                val selected = if (category == null)
+                {
+                    featuredSelected
+                }
+                else
+                {
+                    !featuredSelected && category == selectedCategory
+                }
+                val pill = TextView(this)
+                pill.text = label
+                pill.gravity = Gravity.CENTER
+                pill.textSize = 12f
+                pill.setPadding(dp(12), 0, dp(12), 0)
+                pill.setTextColor(if (selected) contrastColor(theme.accent) else theme.mutedText)
+                pill.background = symbolPickerPillBackground(selected)
+                pill.isClickable = true
+                pill.isFocusable = true
+                pill.setOnClickListener(
+                    {
+                        if (category == null)
+                        {
+                            featuredSelected = true
+                            selectedCategory = null
+                        }
+                        else
+                        {
+                            featuredSelected = false
+                            selectedCategory = category
+                        }
+                        renderPicker()
+                    },
+                )
+                val pillParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(34),
+                )
+                if (filterRow.childCount > 0)
+                {
+                    pillParams.marginStart = dp(6)
+                }
+                filterRow.addView(pill, pillParams)
+            }
+
+            val symbols = if (featuredSelected)
+            {
+                featuredKeys.map(
+                    {
+                        key ->
+                        SymbolPickerItem(
+                            key,
+                            SymbolCatalog.byKey(key)?.label ?: builtInSymbolLabel(key),
+                        )
+                    },
+                )
+            }
+            else
+            {
+                selectedCategory?.let(
+                    {
+                        category ->
+                        SymbolCatalog.byCategory(category).map(
+                            {
+                                symbol -> SymbolPickerItem(symbol.key, symbol.label)
+                            },
+                        )
+                    },
+                ).orEmpty()
+            }
+            renderSymbolGrid(grid, symbols, dialog)
+        }
+
+        renderPicker()
+        dialog.show()
+    }
+
+    private fun renderSymbolGrid(
+        grid: LinearLayout,
+        symbols: List<SymbolPickerItem>,
+        dialog: AlertDialog,
+    )
+    {
+        grid.removeAllViews()
+        var index = 0
+        while (index < symbols.size)
+        {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            for (column in 0 until 4)
+            {
+                val cell = if (index < symbols.size)
+                {
+                    symbolPickerTile(symbols[index], dialog)
+                }
+                else
+                {
+                    View(this)
+                }
+                val cellParams = LinearLayout.LayoutParams(0, dp(94), 1f)
+                if (column > 0)
+                {
+                    cellParams.marginStart = dp(6)
+                }
+                row.addView(cell, cellParams)
+                index += 1
+            }
+            grid.addView(row, matchWrap(top = if (grid.childCount == 0) 0 else 6))
+        }
+    }
+
+    private fun symbolPickerTile(item: SymbolPickerItem, dialog: AlertDialog): LinearLayout
+    {
+        val selected = item.key == selectedSymbolKey
+        val tile = LinearLayout(this)
+        tile.orientation = LinearLayout.VERTICAL
+        tile.gravity = Gravity.CENTER
+        tile.setPadding(dp(3), dp(5), dp(3), dp(4))
+        tile.background = symbolPickerTileBackground(selected)
+        tile.isClickable = true
+        tile.isFocusable = true
+        val badge = ImageView(this)
+        badge.contentDescription = item.label
+        badge.setImageBitmap(
+            WidgetIconRenderer.symbolBadgeBitmap(
+                this,
+                item.key,
+                theme,
+                selected,
+                sizeDp = 36,
+                iconDp = 18,
+            ),
+        )
+        tile.addView(badge, LinearLayout.LayoutParams(dp(36), dp(36)))
+        val label = TextView(this)
+        label.text = item.label
+        label.textSize = 10f
+        label.gravity = Gravity.CENTER
+        label.setTextColor(if (selected) theme.accent else theme.text)
+        label.maxLines = 1
+        label.ellipsize = android.text.TextUtils.TruncateAt.END
+        val labelParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        labelParams.topMargin = dp(3)
+        tile.addView(label, labelParams)
+        tile.setOnClickListener(
+            {
+                selectedSymbolKey = item.key
+                renderSelectedSymbol()
+                dialog.dismiss()
+            },
+        )
+        return tile
+    }
+
+    private fun symbolPickerPillBackground(selected: Boolean): GradientDrawable
+    {
+        val background = GradientDrawable()
+        background.shape = GradientDrawable.RECTANGLE
+        background.cornerRadius = dp(17).toFloat()
+        background.setColor(if (selected) theme.accent else theme.surface)
+        if (!selected)
+        {
+            background.setStroke(dp(1), hairline(theme.mutedText))
+        }
+        return background
+    }
+
+    private fun symbolPickerTileBackground(selected: Boolean): GradientDrawable
+    {
+        val background = GradientDrawable()
+        background.shape = GradientDrawable.RECTANGLE
+        background.cornerRadius = dp(12).toFloat()
+        background.setColor(theme.surface)
+        background.setStroke(
+            if (selected) dp(2) else dp(1),
+            if (selected) theme.accent else hairline(theme.mutedText),
+        )
+        return background
     }
 
     private fun builtInSymbolLabel(key: String): String
@@ -466,29 +687,59 @@ class TaskEditorActivity : AppCompatActivity()
     private fun renderWeekdayChips()
     {
         weekdayChips.removeAllViews()
-        val labels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-        for (day in 1..7)
+        val weekdays = listOf(
+            7 to "S",
+            1 to "M",
+            2 to "T",
+            3 to "W",
+            4 to "T",
+            5 to "F",
+            6 to "S",
+        )
+        val weekdayNames = mapOf(
+            1 to "Monday",
+            2 to "Tuesday",
+            3 to "Wednesday",
+            4 to "Thursday",
+            5 to "Friday",
+            6 to "Saturday",
+            7 to "Sunday",
+        )
+        for ((day, label) in weekdays)
         {
-            val button = actionButton(labels[day - 1], selectedDays.contains(day))
+            val button = TextView(this)
+            button.text = label
+            button.gravity = Gravity.CENTER
+            button.textSize = 12f
+            button.setTypeface(button.typeface, Typeface.BOLD)
+            button.contentDescription = weekdayNames[day]
+            button.isClickable = true
+            button.isFocusable = true
+            val isSelected = selectedDays.contains(day)
+            button.background = StudioWeekdayStyle.background(this, theme, isSelected)
+            button.setTextColor(
+                if (isSelected) contrastColor(theme.accent) else theme.mutedText,
+            )
             button.setOnClickListener(
                 {
                     if (!selectedDays.add(day))
                     {
                         selectedDays.remove(day)
                     }
-                    if (selectedDays.isEmpty())
-                    {
-                        selectedDays.addAll(1..7)
-                    }
                     renderWeekdayChips()
                 },
             )
-            val params = LinearLayout.LayoutParams(dp(48), dp(36))
-            if (day > 1)
+            val params = LinearLayout.LayoutParams(0, dp(36), 1f)
+            if (weekdayChips.childCount > 0)
             {
-                params.marginStart = dp(6)
+                params.marginStart = dp(2)
             }
-            weekdayChips.addView(button, params)
+            val cell = FrameLayout(this)
+            cell.addView(
+                button,
+                FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER),
+            )
+            weekdayChips.addView(cell, params)
         }
     }
 
@@ -703,6 +954,11 @@ class TaskEditorActivity : AppCompatActivity()
 
     private fun saveTask()
     {
+        if (selectedDays.isEmpty())
+        {
+            Toast.makeText(this, "Select at least one day", Toast.LENGTH_SHORT).show()
+            return
+        }
         val title = InputSanitizer.sanitizeTitle(taskTitle.text.toString())
         if (title == null)
         {

@@ -14,6 +14,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.view.View
 import androidx.core.graphics.ColorUtils
@@ -69,7 +70,7 @@ class WidgetPreviewView(context: Context) : View(context)
         val right = width - 14f * density
         drawHeader(canvas, left, right, density)
         val hasMotivation = motivationSlide != null
-        val motivationTop = 58f * density
+        val motivationTop = 60f * density
         val motivationHeight = if (hasMotivation)
         {
             drawMotivation(canvas, left, right, motivationSlide, motivationTop, density)
@@ -178,8 +179,17 @@ class WidgetPreviewView(context: Context) : View(context)
     ): Float
     {
         slide ?: return 0f
-        val text = SpannableString(slide.formattedText)
-        val headerLength = slide.header?.length ?: 0
+        val header = slide.header?.takeIf(String::isNotBlank)
+        val formattedText = if (header != null)
+        {
+            "$header\n\n${slide.quote}"
+        }
+        else
+        {
+            slide.quote
+        }
+        val text = SpannableString(formattedText)
+        val headerLength = header?.length ?: 0
         if (headerLength > 0)
         {
             text.setSpan(
@@ -194,12 +204,25 @@ class WidgetPreviewView(context: Context) : View(context)
                 headerLength,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
             )
+            text.setSpan(
+                RelativeSizeSpan(0.85f),
+                0,
+                headerLength,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+            text.setSpan(
+                RelativeSizeSpan(0.35f),
+                headerLength + 1,
+                headerLength + 2,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
         }
-        if (headerLength < text.length)
+        val quoteStart = if (headerLength > 0) headerLength + 2 else 0
+        if (quoteStart < text.length)
         {
             text.setSpan(
                 ForegroundColorSpan(theme.mutedText),
-                headerLength,
+                quoteStart,
                 text.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
             )
@@ -216,7 +239,7 @@ class WidgetPreviewView(context: Context) : View(context)
             (right - left - 8f * density).toInt().coerceAtLeast(1),
         )
             .setEllipsize(TextUtils.TruncateAt.END)
-            .setMaxLines(5)
+            .setMaxLines(6)
             .setIncludePad(false)
             .setLineSpacing(1f * density, 1f)
             .build()

@@ -11,6 +11,7 @@ import android.net.Uri
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.graphics.Typeface
 import android.widget.RemoteViews
@@ -573,9 +574,18 @@ class RoutineWidgetProvider : AppWidgetProvider()
             theme: WidgetTheme,
         ): CharSequence
         {
-            val styled = SpannableString(slide.formattedText)
-            val headerLength = slide.header?.length ?: 0
-            if (headerLength > 0)
+            val header = slide.header?.takeIf(String::isNotBlank)
+            val formattedText = if (header != null)
+            {
+                "$header\n\n${slide.quote}"
+            }
+            else
+            {
+                slide.quote
+            }
+            val styled = SpannableString(formattedText)
+            val headerLength = header?.length ?: 0
+            if (headerLength > 0 && header != null)
             {
                 styled.setSpan(
                     ForegroundColorSpan(theme.accent),
@@ -589,12 +599,25 @@ class RoutineWidgetProvider : AppWidgetProvider()
                     headerLength,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
                 )
+                styled.setSpan(
+                    RelativeSizeSpan(0.85f),
+                    0,
+                    headerLength,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+                styled.setSpan(
+                    RelativeSizeSpan(0.35f),
+                    headerLength + 1,
+                    headerLength + 2,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
             }
-            if (headerLength < styled.length)
+            val quoteStart = if (headerLength > 0) headerLength + 2 else 0
+            if (quoteStart < styled.length)
             {
                 styled.setSpan(
                     ForegroundColorSpan(theme.mutedText),
-                    headerLength,
+                    quoteStart,
                     styled.length,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
                 )
