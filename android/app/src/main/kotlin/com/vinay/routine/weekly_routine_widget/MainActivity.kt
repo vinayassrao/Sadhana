@@ -12,6 +12,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.TextUtils
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -23,6 +24,7 @@ import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -49,10 +51,12 @@ class MainActivity : AppCompatActivity()
     private lateinit var blurSlider: Slider
     private lateinit var scrimValue: TextView
     private lateinit var blurValue: TextView
-    private lateinit var doneButton: MaterialButton
+    private lateinit var saveButton: MaterialButton
     private lateinit var galleryButton: MaterialButton
     private lateinit var removeButton: MaterialButton
     private var theme = WidgetTheme.initial()
+    private lateinit var savedTheme: WidgetTheme
+    private val draftPhotoFiles = linkedSetOf<String>()
     private val sectionCards = mutableListOf<MaterialCardView>()
     private val primaryTextViews = mutableListOf<TextView>()
     private val mutedTextViews = mutableListOf<TextView>()
@@ -68,8 +72,11 @@ class MainActivity : AppCompatActivity()
         {
             try
             {
-                theme = importGalleryPhoto(uri)
-                persistTheme()
+                val importedTheme = importGalleryPhoto(uri)
+                draftPhotoFiles.addAll(
+                    listOfNotNull(importedTheme.photoPath, importedTheme.widgetPhotoPath),
+                )
+                theme = importedTheme
                 renderStudio()
             }
             catch (error: IOException)
@@ -101,12 +108,37 @@ class MainActivity : AppCompatActivity()
             )
             RoutineWidgetProvider.refreshAll(this)
         }
-        theme = WidgetTheme.read(
+        savedTheme = WidgetTheme.read(
             SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
                 .readString(SchemaKeys.KEY_THEME),
         )
+        theme = savedInstanceState?.getString(DRAFT_THEME_STATE)
+            ?.let(
+                {
+                    WidgetTheme.read(it)
+                },
+            ) ?: savedTheme
+        draftPhotoFiles.addAll(
+            savedInstanceState?.getStringArrayList(DRAFT_PHOTO_FILES_STATE).orEmpty(),
+        )
         buildStudio()
         renderStudio()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle)
+    {
+        super.onSaveInstanceState(outState)
+        outState.putString(DRAFT_THEME_STATE, theme.toJson())
+        outState.putStringArrayList(DRAFT_PHOTO_FILES_STATE, ArrayList(draftPhotoFiles))
+    }
+
+    override fun onDestroy()
+    {
+        if (isFinishing)
+        {
+            discardDraftPhotos()
+        }
+        super.onDestroy()
     }
 
     private fun buildStudio()
@@ -141,16 +173,15 @@ class MainActivity : AppCompatActivity()
         titleColumn.addView(subtitle, matchWrap(top = 2))
         header.addView(titleColumn, LinearLayout.LayoutParams(0, dp(54), 1f))
 
-        doneButton = MaterialButton(this)
-        doneButton.text = "Done"
-        styleButton(doneButton)
-        doneButton.setOnClickListener(
+        saveButton = MaterialButton(this)
+        saveButton.text = "Save"
+        styleButton(saveButton)
+        saveButton.setOnClickListener(
             {
-                persistTheme()
-                finish()
+                saveDraft()
             },
         )
-        header.addView(doneButton, LinearLayout.LayoutParams(dp(82), dp(42)))
+        header.addView(saveButton, LinearLayout.LayoutParams(dp(82), dp(42)))
         studioRoot.addView(header, matchWrap())
 
         val scroll = ScrollView(this)
@@ -282,7 +313,6 @@ class MainActivity : AppCompatActivity()
                 if (fromUser)
                 {
                     theme = theme.withScrimOpacity(value / 100f)
-                    persistTheme()
                     renderStudio()
                 }
             },
@@ -305,7 +335,6 @@ class MainActivity : AppCompatActivity()
                 if (fromUser)
                 {
                     theme = theme.withBlurRadius(value.toInt())
-                    persistTheme()
                     renderStudio()
                 }
             },
@@ -428,7 +457,6 @@ class MainActivity : AppCompatActivity()
                     scrimOpacity = theme.scrimOpacity,
                     blurRadius = theme.blurRadius,
                 )
-                persistTheme()
                 renderStudio()
             },
         )
@@ -514,11 +542,16 @@ class MainActivity : AppCompatActivity()
         return slider
     }
 
-    private fun persistTheme()
+    private fun saveDraft()
     {
         SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
             .writeString(SchemaKeys.KEY_THEME, theme.toJson())
+        deleteUnusedPhotos()
+        savedTheme = theme
+        draftPhotoFiles.clear()
         RoutineWidgetProvider.refreshAll(this)
+        Toast.makeText(this, "Widget updated", Toast.LENGTH_SHORT).show()
+        finish()
     }
 
     private fun renderStudio()
@@ -560,10 +593,18 @@ class MainActivity : AppCompatActivity()
             },
         )
 
-        doneButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
-        doneButton.setTextColor(theme.text)
+        val accentTextColor = if (ColorUtils.calculateLuminance(theme.accent) > 0.55)
+        {
+            Color.rgb(17, 24, 39)
+        }
+        else
+        {
+            Color.WHITE
+        }
+        saveButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
+        saveButton.setTextColor(accentTextColor)
         galleryButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
-        galleryButton.setTextColor(theme.text)
+        galleryButton.setTextColor(accentTextColor)
         removeButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
         removeButton.setStrokeColor(ColorStateList.valueOf(theme.accent))
         removeButton.setTextColor(theme.accent)
@@ -710,24 +751,6 @@ class MainActivity : AppCompatActivity()
 
     private fun removeGalleryPhoto()
     {
-        val paths = listOfNotNull(theme.photoPath, theme.widgetPhotoPath)
-        val directory = File(filesDir, "theme").canonicalFile
-        for (path in paths)
-        {
-            try
-            {
-                val file = File(path).canonicalFile
-                if (file.parentFile == directory && file.exists() && !file.delete())
-                {
-                    throw IOException("Could not delete a stored photo")
-                }
-            }
-            catch (error: IOException)
-            {
-                Toast.makeText(this, error.message, Toast.LENGTH_LONG).show()
-                return
-            }
-        }
         val palette = if (theme.themeId == WidgetTheme.GALLERY_THEME_ID)
         {
             ThemeCatalog.curatedThemes.first()
@@ -742,8 +765,59 @@ class MainActivity : AppCompatActivity()
             scrimOpacity = theme.scrimOpacity,
             blurRadius = theme.blurRadius,
         )
-        persistTheme()
         renderStudio()
+    }
+
+    private fun deleteUnusedPhotos()
+    {
+        val activePaths = listOfNotNull(theme.photoPath, theme.widgetPhotoPath).toSet()
+        val storedPaths = listOfNotNull(savedTheme.photoPath, savedTheme.widgetPhotoPath)
+        val unusedPaths = (storedPaths + draftPhotoFiles).distinct().filterNot(
+            {
+                it in activePaths
+            },
+        )
+        for (path in unusedPaths)
+        {
+            try
+            {
+                deleteThemePhoto(path)
+            }
+            catch (error: IOException)
+            {
+                Log.e(TAG, "Could not delete an unused theme photo", error)
+            }
+        }
+    }
+
+    private fun discardDraftPhotos()
+    {
+        for (path in draftPhotoFiles)
+        {
+            try
+            {
+                deleteThemePhoto(path)
+            }
+            catch (error: IOException)
+            {
+                Log.e(TAG, "Could not discard a temporary theme photo", error)
+            }
+        }
+        draftPhotoFiles.clear()
+    }
+
+    private fun deleteThemePhoto(path: String)
+    {
+        val directory = File(filesDir, "theme").canonicalFile
+        val file = File(path).canonicalFile
+        if (file.parentFile != directory)
+        {
+            throw IOException("Theme photo is outside the theme directory")
+        }
+        if (file.exists() && !file.delete())
+        {
+            throw IOException("Could not delete a theme photo")
+        }
     }
 
     private fun dp(value: Int): Int
@@ -770,5 +844,12 @@ class MainActivity : AppCompatActivity()
     {
         topMargin = dp(top)
         return this
+    }
+
+    companion object
+    {
+        private const val DRAFT_THEME_STATE = "draft_theme"
+        private const val DRAFT_PHOTO_FILES_STATE = "draft_photo_files"
+        private const val TAG = "SadhanaStudio"
     }
 }
