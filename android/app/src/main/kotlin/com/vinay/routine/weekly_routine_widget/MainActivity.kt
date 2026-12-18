@@ -12,21 +12,21 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.content.res.Resources
-import android.text.Editable
 import android.text.TextUtils
-import android.text.TextWatcher
 import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SwitchCompat
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.res.ResourcesCompat
@@ -41,7 +41,7 @@ import com.google.android.material.slider.Slider
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlin.math.roundToInt
 
 private data class ThemeCardBinding(
@@ -72,14 +72,13 @@ class MainActivity : AppCompatActivity()
     private lateinit var scrimValue: TextView
     private lateinit var blurValue: TextView
     private lateinit var saveButton: MaterialButton
+    private lateinit var notesButton: MaterialButton
     private lateinit var galleryButton: MaterialButton
     private lateinit var removeButton: MaterialButton
     private lateinit var accentNameView: TextView
     private lateinit var themeGrid: LinearLayout
-    private lateinit var motivationEnabledSwitch: SwitchCompat
-    private lateinit var motivationNotesInput: EditText
-    private lateinit var motivationHeadersInput: EditText
-    private lateinit var motivationCountBadge: TextView
+    private lateinit var logoBadge: FrameLayout
+    private lateinit var motivationSettings: MotivationNoteSettings
     private var theme = WidgetTheme.initial()
     private var selectedThemeFilter = ThemeFilter.ALL
     private lateinit var savedTheme: WidgetTheme
@@ -154,6 +153,9 @@ class MainActivity : AppCompatActivity()
             SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
                 .readString(SchemaKeys.KEY_THEME),
         )
+        motivationSettings = MotivationNoteStore(
+            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
+        ).readSettings()
         theme = savedInstanceState?.getString(DRAFT_THEME_STATE)
             ?.let(
                 {
@@ -207,6 +209,23 @@ class MainActivity : AppCompatActivity()
         val header = LinearLayout(this)
         header.orientation = LinearLayout.HORIZONTAL
         header.gravity = Gravity.CENTER_VERTICAL
+        logoBadge = FrameLayout(this)
+        logoBadge.background = logoBadgeBackground()
+        val logo = ImageView(this)
+        logo.setImageResource(R.drawable.ic_logo_lotus_bindu)
+        logo.scaleType = ImageView.ScaleType.FIT_CENTER
+        logo.setPadding(dp(5), dp(5), dp(5), dp(5))
+        logoBadge.addView(
+            logo,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        val logoParams = LinearLayout.LayoutParams(dp(40), dp(40))
+        logoParams.marginEnd = dp(10)
+        header.addView(logoBadge, logoParams)
+
         val titleColumn = LinearLayout(this)
         titleColumn.orientation = LinearLayout.VERTICAL
         val title = primaryLabel("Sadhana Studio", 22f, true)
@@ -215,6 +234,18 @@ class MainActivity : AppCompatActivity()
         titleColumn.addView(title, matchWrap())
         titleColumn.addView(subtitle, matchWrap(top = 2))
         header.addView(titleColumn, LinearLayout.LayoutParams(0, dp(54), 1f))
+
+        notesButton = MaterialButton(this)
+        notesButton.text = "Notes"
+        styleButton(notesButton)
+        notesButton.setOnClickListener(
+            {
+                showMotivationDialog()
+            },
+        )
+        val notesParams = LinearLayout.LayoutParams(dp(72), dp(42))
+        notesParams.marginEnd = dp(6)
+        header.addView(notesButton, notesParams)
 
         saveButton = MaterialButton(this)
         saveButton.text = "Save"
@@ -237,7 +268,6 @@ class MainActivity : AppCompatActivity()
         buildAccentSection(content)
         buildThemeSection(content)
         buildPhotoControlsSection(content)
-        buildMotivationSection(content)
 
         scroll.addView(
             content,
@@ -552,98 +582,6 @@ class MainActivity : AppCompatActivity()
         content.addView(card, matchWrap(top = 16))
     }
 
-    private fun buildMotivationSection(content: LinearLayout)
-    {
-        val settings = MotivationNoteStore(
-            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
-        ).readSettings()
-        val card = createSectionCard()
-        val body = sectionBody(card)
-        addSectionHeading(body, "Motivation Notebook", "Rotate a note on your widget")
-
-        val controls = LinearLayout(this)
-        controls.orientation = LinearLayout.HORIZONTAL
-        controls.gravity = Gravity.CENTER_VERTICAL
-        motivationEnabledSwitch = SwitchCompat(this)
-        motivationEnabledSwitch.text = "Show on widget"
-        motivationEnabledSwitch.isChecked = settings.enabled
-        motivationEnabledSwitch.setTextColor(theme.text)
-        motivationEnabledSwitch.setOnCheckedChangeListener(
-            {
-                _,
-                _ ->
-                updateMotivationPreview()
-            },
-        )
-        controls.addView(
-            motivationEnabledSwitch,
-            LinearLayout.LayoutParams(0, dp(40), 1f),
-        )
-        motivationCountBadge = accentLabel("", 10f, true)
-        motivationCountBadge.gravity = Gravity.CENTER
-        motivationCountBadge.setPadding(dp(8), dp(4), dp(8), dp(4))
-        motivationCountBadge.background = roundedBackground(theme.background, 10)
-        controls.addView(
-            motivationCountBadge,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(28)),
-        )
-        body.addView(controls, matchWrap(top = 10))
-
-        motivationNotesInput = EditText(this)
-        motivationNotesInput.setText(settings.notesRaw)
-        motivationNotesInput.hint = "One per line, comma-separated, or wrap multi-line poems in \"...\""
-        motivationNotesInput.minLines = 3
-        motivationNotesInput.maxLines = 6
-        motivationNotesInput.gravity = Gravity.TOP or Gravity.START
-        motivationNotesInput.inputType =
-            android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        styleMotivationInput(motivationNotesInput)
-        body.addView(motivationNotesInput, matchWrap(top = 8))
-
-        motivationHeadersInput = EditText(this)
-        motivationHeadersInput.setText(settings.headersRaw)
-        motivationHeadersInput.hint = "Attribution headers, comma or line separated"
-        motivationHeadersInput.minLines = 2
-        motivationHeadersInput.maxLines = 4
-        motivationHeadersInput.gravity = Gravity.TOP or Gravity.START
-        motivationHeadersInput.inputType =
-            android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        styleMotivationInput(motivationHeadersInput)
-        body.addView(motivationHeadersInput, matchWrap(top = 8))
-
-        val countWatcher = object : TextWatcher
-        {
-            override fun beforeTextChanged(
-                text: CharSequence?,
-                start: Int,
-                count: Int,
-                after: Int,
-            )
-            {
-            }
-
-            override fun onTextChanged(
-                text: CharSequence?,
-                start: Int,
-                before: Int,
-                count: Int,
-            )
-            {
-                updateMotivationPreview()
-            }
-
-            override fun afterTextChanged(text: Editable?)
-            {
-            }
-        }
-        motivationNotesInput.addTextChangedListener(countWatcher)
-        motivationHeadersInput.addTextChangedListener(countWatcher)
-        updateMotivationPreview()
-        content.addView(card, matchWrap(top = 16))
-    }
-
     private fun styleMotivationInput(input: EditText)
     {
         input.setTextColor(theme.text)
@@ -653,30 +591,90 @@ class MainActivity : AppCompatActivity()
         input.background = roundedBackground(theme.background, 12)
     }
 
-    private fun updateMotivationCount()
+    private fun showMotivationDialog()
     {
-        val notes = MotivationNoteStore.parseNotes(motivationNotesInput.text.toString())
-        val headers = MotivationNoteStore.parseHeaders(motivationHeadersInput.text.toString())
-        val noteLabel = if (notes.size == 1) "note" else "notes"
-        motivationCountBadge.text = "${notes.size} $noteLabel · ${headers.size} headers"
+        val content = LinearLayout(this)
+        content.orientation = LinearLayout.VERTICAL
+        content.setPadding(dp(20), dp(8), dp(20), dp(4))
+
+        val enabledSwitch = SwitchCompat(this)
+        enabledSwitch.text = "Show notes on widget"
+        enabledSwitch.isChecked = motivationSettings.enabled
+        enabledSwitch.setTextColor(theme.text)
+        content.addView(enabledSwitch, matchWrap())
+
+        val notesInput = EditText(this)
+        notesInput.setText(motivationSettings.notesRaw)
+        notesInput.hint = "One note per line or comma; wrap multi-line poems in quotes"
+        notesInput.minLines = 5
+        notesInput.maxLines = 10
+        notesInput.gravity = Gravity.TOP or Gravity.START
+        notesInput.inputType =
+            android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        styleMotivationInput(notesInput)
+        content.addView(notesInput, matchWrap(top = 12))
+
+        val scroll = ScrollView(this)
+        scroll.addView(
+            content,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Motivation Notes")
+            .setView(scroll)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", null)
+            .create()
+        dialog.setOnShowListener(
+            {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(
+                    {
+                        val updatedSettings = motivationSettings.copy(
+                            enabled = enabledSwitch.isChecked,
+                            notesRaw = notesInput.text.toString(),
+                        )
+                        MotivationNoteStore(
+                            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
+                        ).save(
+                            updatedSettings.enabled,
+                            updatedSettings.notesRaw,
+                            updatedSettings.headersRaw,
+                        )
+                        motivationSettings = updatedSettings
+                        refreshMotivationPreview()
+                        RoutineWidgetProvider.refreshAll(this)
+                        dialog.dismiss()
+                    },
+                )
+            },
+        )
+        dialog.show()
     }
 
-    private fun updateMotivationPreview()
+    private fun currentMotivationSlide(): MotivationSlide?
     {
-        updateMotivationCount()
-        val slides = if (motivationEnabledSwitch.isChecked)
+        if (!motivationSettings.enabled)
         {
-            MotivationNoteStore.createSlides(
-                MotivationNoteStore.parseNotes(motivationNotesInput.text.toString()),
-                MotivationNoteStore.parseHeaders(motivationHeadersInput.text.toString()),
-                LocalDate.now(),
-            )
+            return null
         }
-        else
-        {
-            emptyList()
-        }
-        preview.update(theme, WidgetPhotoRenderer.render(theme), slides)
+        return MotivationNoteStore.createCurrentSlide(
+            MotivationNoteStore.parseNotes(motivationSettings.notesRaw),
+            MotivationNoteStore.parseHeaders(motivationSettings.headersRaw),
+            LocalDateTime.now(),
+        )
+    }
+
+    private fun refreshMotivationPreview()
+    {
+        preview.update(
+            theme,
+            WidgetPhotoRenderer.render(theme),
+            currentMotivationSlide(),
+        )
     }
 
     private fun createSectionCard(): MaterialCardView
@@ -882,13 +880,6 @@ class MainActivity : AppCompatActivity()
     {
         SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
             .writeString(SchemaKeys.KEY_THEME, theme.toJson())
-        MotivationNoteStore(
-            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
-        ).save(
-            motivationEnabledSwitch.isChecked,
-            motivationNotesInput.text.toString(),
-            motivationHeadersInput.text.toString(),
-        )
         deleteUnusedPhotos()
         savedTheme = theme
         draftPhotoFiles.clear()
@@ -972,21 +963,17 @@ class MainActivity : AppCompatActivity()
         }
         saveButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
         saveButton.setTextColor(accentTextColor)
+        notesButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
+        notesButton.strokeWidth = dp(1)
+        notesButton.setStrokeColor(ColorStateList.valueOf(hairline(theme.mutedText)))
+        notesButton.setTextColor(theme.mutedText)
+        logoBadge.background = logoBadgeBackground()
         galleryButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
         galleryButton.setTextColor(accentTextColor)
         removeButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
         removeButton.setStrokeColor(ColorStateList.valueOf(theme.accent))
         removeButton.setTextColor(theme.accent)
         removeButton.visibility = if (theme.widgetPhotoPath == null) View.GONE else View.VISIBLE
-        motivationEnabledSwitch.setTextColor(theme.text)
-        motivationNotesInput.setTextColor(theme.text)
-        motivationNotesInput.setHintTextColor(theme.mutedText)
-        motivationNotesInput.background = roundedBackground(theme.background, 12)
-        motivationHeadersInput.setTextColor(theme.text)
-        motivationHeadersInput.setHintTextColor(theme.mutedText)
-        motivationHeadersInput.background = roundedBackground(theme.background, 12)
-        motivationCountBadge.setTextColor(theme.accent)
-        motivationCountBadge.background = roundedBackground(theme.background, 10)
 
         scrimSlider.value = theme.scrimOpacity * 100f
         blurSlider.value = theme.blurRadius.toFloat()
@@ -994,22 +981,7 @@ class MainActivity : AppCompatActivity()
         blurValue.text = "${theme.blurRadius}px"
         styleSlider(scrimSlider)
         styleSlider(blurSlider)
-        preview.update(
-            theme,
-            WidgetPhotoRenderer.render(theme),
-            if (motivationEnabledSwitch.isChecked)
-            {
-                MotivationNoteStore.createSlides(
-                    MotivationNoteStore.parseNotes(motivationNotesInput.text.toString()),
-                    MotivationNoteStore.parseHeaders(motivationHeadersInput.text.toString()),
-                    LocalDate.now(),
-                )
-            }
-            else
-            {
-                emptyList()
-            },
-        )
+        preview.update(theme, WidgetPhotoRenderer.render(theme), currentMotivationSlide())
     }
 
     private fun wordmarkTypeface(): Typeface
@@ -1058,6 +1030,13 @@ class MainActivity : AppCompatActivity()
         background.shape = GradientDrawable.RECTANGLE
         background.cornerRadius = dp(radiusDp).toFloat()
         background.setColor(color)
+        return background
+    }
+
+    private fun logoBadgeBackground(): GradientDrawable
+    {
+        val background = roundedBackground(Color.rgb(19, 8, 10), 10)
+        background.setStroke(dp(1), hairline(theme.mutedText))
         return background
     }
 

@@ -1,6 +1,7 @@
 package com.vinay.routine.weekly_routine_widget
 
 import android.content.Context
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -9,9 +10,12 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.util.LruCache
+import android.util.TypedValue
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import java.util.Locale
+import kotlin.math.ceil
 
 object WidgetIconRenderer
 {
@@ -42,6 +46,14 @@ object WidgetIconRenderer
         val accent: Int,
         val text: Int,
         val mutedText: Int,
+        val densityBits: Int,
+    ) : BitmapKey()
+
+    private data class TitleKey(
+        val text: String,
+        val color: Int,
+        val textSizeBits: Int,
+        val textSizePxBits: Int,
         val densityBits: Int,
     ) : BitmapKey()
 
@@ -111,6 +123,40 @@ object WidgetIconRenderer
                 iconRes,
                 tintColor,
                 sizeDp,
+                density,
+            )
+        }
+    }
+
+    fun renderTitleBitmap(
+        context: Context,
+        text: String,
+        color: Int,
+        textSizeSp: Float,
+    ): Bitmap
+    {
+        require(textSizeSp > 0f && textSizeSp.isFinite())
+        val metrics = context.resources.displayMetrics
+        val textSizePx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP,
+            textSizeSp,
+            metrics,
+        )
+        val density = metrics.density
+        val key = TitleKey(
+            text = text,
+            color = color,
+            textSizeBits = java.lang.Float.floatToIntBits(textSizeSp),
+            textSizePxBits = java.lang.Float.floatToIntBits(textSizePx),
+            densityBits = java.lang.Float.floatToIntBits(density),
+        )
+        return cachedBitmap(key)
+        {
+            createTitleBitmap(
+                context.applicationContext,
+                text,
+                color,
+                textSizePx,
                 density,
             )
         }
@@ -225,6 +271,36 @@ object WidgetIconRenderer
             paint.color = color
             canvas.drawCircle(center, center, radius, paint)
         }
+        return bitmap
+    }
+
+    private fun createTitleBitmap(
+        context: Context,
+        text: String,
+        color: Int,
+        textSizePx: Float,
+        density: Float,
+    ): Bitmap
+    {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
+        paint.color = color
+        paint.textSize = textSizePx
+        paint.typeface = try
+        {
+            ResourcesCompat.getFont(context, R.font.cinzel_semibold) ?: android.graphics.Typeface.SERIF
+        }
+        catch (_: Resources.NotFoundException)
+        {
+            android.graphics.Typeface.SERIF
+        }
+        val padding = 2f * density
+        val fontMetrics = paint.fontMetrics
+        val width = ceil(paint.measureText(text) + padding * 2f).toInt().coerceAtLeast(1)
+        val height = ceil(fontMetrics.bottom - fontMetrics.top + padding * 2f)
+            .toInt()
+            .coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).drawText(text, padding, padding - fontMetrics.top, paint)
         return bitmap
     }
 

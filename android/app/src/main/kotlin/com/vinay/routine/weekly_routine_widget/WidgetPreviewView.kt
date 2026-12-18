@@ -8,8 +8,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.os.Handler
-import android.os.Looper
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.StaticLayout
@@ -18,8 +16,6 @@ import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.view.View
-import android.view.animation.DecelerateInterpolator
-import android.animation.ValueAnimator
 import androidx.core.graphics.ColorUtils
 import androidx.core.content.res.ResourcesCompat
 import java.util.Locale
@@ -28,52 +24,18 @@ class WidgetPreviewView(context: Context) : View(context)
 {
     private var theme = WidgetTheme.initial()
     private var photo: Bitmap? = null
-    private var motivationSlides: List<MotivationSlide> = emptyList()
-    private var motivationSlideIndex = 0
-    private var motivationSlideProgress = 1f
+    private var motivationSlide: MotivationSlide? = null
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val flipHandler = Handler(Looper.getMainLooper())
-    private val flipRunnable = object : Runnable
-    {
-        override fun run()
-        {
-            if (motivationSlides.size > 1)
-            {
-                motivationSlideIndex = (motivationSlideIndex + 1) % motivationSlides.size
-                motivationSlideProgress = 0f
-                val animator = ValueAnimator.ofFloat(0f, 1f)
-                animator.duration = 420
-                animator.interpolator = DecelerateInterpolator()
-                animator.addUpdateListener(
-                    {
-                        animation ->
-                        motivationSlideProgress = animation.animatedValue as Float
-                        invalidate()
-                    },
-                )
-                animator.start()
-            }
-            flipHandler.postDelayed(this, 8000L)
-        }
-    }
 
     fun update(
         nextTheme: WidgetTheme,
         nextPhoto: Bitmap?,
-        nextMotivationSlides: List<MotivationSlide>,
+        nextMotivationSlide: MotivationSlide?,
     )
     {
         theme = nextTheme
         photo = nextPhoto
-        motivationSlides = nextMotivationSlides
-        motivationSlideIndex = if (motivationSlides.isEmpty())
-        {
-            0
-        }
-        else
-        {
-            motivationSlideIndex.coerceAtMost(motivationSlides.lastIndex)
-        }
+        motivationSlide = nextMotivationSlide
         invalidate()
     }
 
@@ -100,10 +62,10 @@ class WidgetPreviewView(context: Context) : View(context)
         val left = 14f * density
         val right = width - 14f * density
         drawHeader(canvas, left, right, density)
-        val hasMotivation = motivationSlides.isNotEmpty()
+        val hasMotivation = motivationSlide != null
         if (hasMotivation)
         {
-            drawMotivation(canvas, left, right, 58f * density, density)
+            drawMotivation(canvas, left, right, motivationSlide, 58f * density, density)
         }
         val dividerY = if (hasMotivation) 128f * density else 55f * density
         paint.style = Paint.Style.FILL
@@ -138,16 +100,8 @@ class WidgetPreviewView(context: Context) : View(context)
 
     override fun onDetachedFromWindow()
     {
-        flipHandler.removeCallbacks(flipRunnable)
         photo = null
         super.onDetachedFromWindow()
-    }
-
-    override fun onAttachedToWindow()
-    {
-        super.onAttachedToWindow()
-        flipHandler.removeCallbacks(flipRunnable)
-        flipHandler.postDelayed(flipRunnable, 8000L)
     }
 
     private fun drawHeader(canvas: Canvas, left: Float, right: Float, density: Float)
@@ -200,11 +154,12 @@ class WidgetPreviewView(context: Context) : View(context)
         canvas: Canvas,
         left: Float,
         right: Float,
+        slide: MotivationSlide?,
         top: Float,
         density: Float,
     )
     {
-        val slide = motivationSlides.getOrNull(motivationSlideIndex) ?: return
+        slide ?: return
         val text = SpannableString(slide.formattedText)
         val headerLength = slide.header?.length ?: 0
         if (headerLength > 0)
@@ -233,7 +188,7 @@ class WidgetPreviewView(context: Context) : View(context)
         }
         val textPaint = TextPaint(paint)
         textPaint.color = theme.mutedText
-        textPaint.textSize = 10f * density
+        textPaint.textSize = 11f * density
         textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         val layout = StaticLayout.Builder.obtain(
             text,
@@ -249,8 +204,7 @@ class WidgetPreviewView(context: Context) : View(context)
             .build()
         canvas.save()
         canvas.clipRect(left, top, right, top + 62f * density)
-        canvas.translate(left + 4f * density + 8f * density * (1f - motivationSlideProgress), top)
-        textPaint.alpha = (166 + 89 * motivationSlideProgress).toInt().coerceIn(0, 255)
+        canvas.translate(left + 4f * density, top)
         layout.draw(canvas)
         canvas.restore()
     }

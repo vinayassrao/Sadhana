@@ -1,9 +1,11 @@
 package com.vinay.routine.weekly_routine_widget
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 class MotivationNoteStoreTest
 {
@@ -62,37 +64,114 @@ class MotivationNoteStoreTest
     }
 
     @Test
-    fun repeatsOneNoteAcrossFourHeadersRotatingByDayOfYear()
+    fun keepsDailyHeaderFixedWhileQuotesRotateEachHour()
     {
         val date = LocalDate.of(2026, 12, 18)
-        val headers = listOf("First", "Second", "Third", "Fourth", "Fifth")
-        val slides = MotivationNoteStore.createSlides(
-            listOf("One note"),
-            headers,
-            date,
+        val headers = (0 until 198).map(
+            {
+                index -> "Header $index"
+            },
         )
-        val start = date.dayOfYear % headers.size
+        val notes = (0 until 24).map(
+            {
+                hour -> "Quote $hour"
+            },
+        )
+        val morning = checkNotNull(
+            MotivationNoteStore.createCurrentSlide(
+                notes,
+                headers,
+                date.atTime(9, 0),
+            ),
+        )
+        val nextHour = checkNotNull(
+            MotivationNoteStore.createCurrentSlide(
+                notes,
+                headers,
+                date.atTime(10, 0),
+            ),
+        )
 
-        assertEquals(4, slides.size)
+        assertEquals(morning.header, nextHour.header)
+        assertNotEquals(morning.quote, nextHour.quote)
         assertEquals(
-            (0 until 4).map(
-                {
-                    index -> headers[(start + index) % headers.size]
-                },
-            ),
-            slides.map(
-                {
-                    slide -> slide.header
-                },
+            notes[Math.floorMod(date.toEpochDay() * 24L + 9L, notes.size.toLong()).toInt()],
+            morning.quote,
+        )
+        assertEquals(
+            notes[Math.floorMod(date.toEpochDay() * 24L + 10L, notes.size.toLong()).toInt()],
+            nextHour.quote,
+        )
+    }
+
+    @Test
+    fun selectsDailyHeadersDeterministicallyAndVariesAcrossDays()
+    {
+        val headers = (0 until 198).map(
+            {
+                index -> "Header $index"
+            },
+        )
+        val notes = listOf("One note")
+        val start = LocalDate.of(2026, 12, 18)
+        val firstSelection = checkNotNull(
+            MotivationNoteStore.createCurrentSlide(
+                notes,
+                headers,
+                start.atTime(8, 0),
             ),
         )
-        assertTrue(
-            slides.all(
-                {
-                    slide -> slide.quote == "One note"
-                },
+        val sameDaySelection = checkNotNull(
+            MotivationNoteStore.createCurrentSlide(
+                notes,
+                headers,
+                start.atTime(22, 0),
             ),
         )
+        val selections = (0..30).mapNotNull(
+            {
+                dayOffset ->
+                MotivationNoteStore.createCurrentSlide(
+                    notes,
+                    headers,
+                    start.plusDays(dayOffset.toLong()).atStartOfDay(),
+                )?.header
+            },
+        )
+
+        assertEquals(firstSelection.header, sameDaySelection.header)
+        assertTrue(selections.distinct().size > 1)
+        assertEquals(
+            firstSelection.header,
+            MotivationNoteStore.createCurrentSlide(
+                notes,
+                headers,
+                LocalDateTime.of(2026, 12, 18, 8, 0),
+            )?.header,
+        )
+    }
+
+    @Test
+    fun handlesEmptyNotesAndMissingHeaders()
+    {
+        val now = LocalDateTime.of(2026, 12, 18, 9, 0)
+        assertEquals(null, MotivationNoteStore.createCurrentSlide(emptyList(), emptyList(), now))
+        assertEquals(
+            "One note",
+            MotivationNoteStore.createCurrentSlide(listOf("One note"), emptyList(), now)?.formattedText,
+        )
+    }
+
+    @Test
+    fun currentSlideUsesStoredEnabledSetting()
+    {
+        val store = InMemoryKeyValueStore()
+        val notes = MotivationNoteStore(store)
+        val now = LocalDateTime.of(2026, 12, 18, 9, 0)
+
+        assertTrue(notes.currentSlide(now) != null)
+        notes.save(false, "One note", "One header")
+        assertEquals(null, notes.currentSlide(now))
     }
 
     @Test

@@ -51,16 +51,14 @@
                     android:textSize="9sp"
                     android:textStyle="bold" />
 
-                <TextView
+                <ImageView
                     android:id="@+id/widget_title"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_width="wrap_content"
+                    android:layout_height="26dp"
                     android:layout_marginTop="2dp"
-                    android:fontFamily="@font/cinzel_semibold"
-                    android:text="Sadhana"
-                    android:textColor="#F8FAFC"
-                    android:textSize="19sp"
-                    android:textStyle="bold" />
+                    android:adjustViewBounds="true"
+                    android:contentDescription="Sadhana"
+                    android:scaleType="fitStart" />
             </LinearLayout>
 
             <LinearLayout
@@ -89,15 +87,17 @@
 
         </LinearLayout>
 
-        <ViewFlipper
-            android:id="@+id/widget_motivation_flipper"
+        <TextView
+            android:id="@+id/widget_motivation_text"
             android:layout_width="match_parent"
-            android:layout_height="62dp"
-            android:layout_marginTop="2dp"
-            android:autoStart="true"
-            android:flipInterval="8000"
-            android:inAnimation="@anim/slide_in_right_soft"
-            android:outAnimation="@anim/slide_out_left_soft" />
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="5"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:textSize="11sp"
+            android:visibility="gone" />
 
         <FrameLayout
             android:id="@+id/widget_header_divider"

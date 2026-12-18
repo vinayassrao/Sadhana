@@ -16,6 +16,7 @@ import android.graphics.Typeface
 import android.widget.RemoteViews
 import androidx.core.graphics.ColorUtils
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -180,32 +181,19 @@ class RoutineWidgetProvider : AppWidgetProvider()
             store.writeString(SchemaKeys.KEY_WIDGET_DATE, selectedKey)
             val showAll = store.readString(SchemaKeys.KEY_WIDGET_SHOW_ALL).toBoolean()
             val theme = WidgetTheme.read(store.readString(SchemaKeys.KEY_THEME))
-            val motivationSettings = MotivationNoteStore(store).readSettings()
-            val motivationSlides = if (motivationSettings.enabled)
-            {
-                MotivationNoteStore.createSlides(
-                    MotivationNoteStore.parseNotes(motivationSettings.notesRaw),
-                    MotivationNoteStore.parseHeaders(motivationSettings.headersRaw),
-                    LocalDate.now(),
-                )
-            }
-            else
-            {
-                emptyList()
-            }
-            views.removeAllViews(R.id.widget_motivation_flipper)
-            for (slide in motivationSlides)
-            {
-                val noteView = RemoteViews(context.packageName, R.layout.widget_motivation_item)
-                noteView.setTextViewText(
-                    R.id.widget_motivation_text,
-                    styledMotivationText(slide, theme),
-                )
-                views.addView(R.id.widget_motivation_flipper, noteView)
-            }
+            val motivationSlide = MotivationNoteStore(store).currentSlide(LocalDateTime.now())
+            views.setTextViewText(
+                R.id.widget_motivation_text,
+                motivationSlide?.let(
+                    {
+                        slide -> styledMotivationText(slide, theme)
+                    },
+                ) ?: "",
+            )
+            views.setTextColor(R.id.widget_motivation_text, theme.mutedText)
             views.setViewVisibility(
-                R.id.widget_motivation_flipper,
-                if (motivationSlides.isEmpty()) android.view.View.GONE else
+                R.id.widget_motivation_text,
+                if (motivationSlide == null) android.view.View.GONE else
                 {
                     android.view.View.VISIBLE
                 },
@@ -226,7 +214,10 @@ class RoutineWidgetProvider : AppWidgetProvider()
                         " · ${repo.completedDayStreak(selected)}D"
                     ).uppercase(Locale.US),
             )
-            views.setTextViewText(R.id.widget_title, "Sadhana")
+            views.setImageViewBitmap(
+                R.id.widget_title,
+                WidgetIconRenderer.renderTitleBitmap(context, "Sadhana", theme.text, 20f),
+            )
             views.setTextViewText(R.id.widget_progress, "$percentage%")
             views.setTextViewText(R.id.widget_progress_count, "$done OF $total")
             views.setInt(
@@ -253,7 +244,6 @@ class RoutineWidgetProvider : AppWidgetProvider()
             views.setTextColor(R.id.widget_date, theme.mutedText)
             views.setTextColor(R.id.widget_progress, theme.accent)
             views.setTextColor(R.id.widget_progress_count, theme.mutedText)
-            views.setTextColor(R.id.widget_title, theme.text)
             if (android.os.Build.VERSION.SDK_INT >= 31)
             {
                 views.setColorStateList(

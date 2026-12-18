@@ -1,6 +1,7 @@
 package com.vinay.routine.weekly_routine_widget
 
-import java.time.LocalDate
+import java.time.LocalDateTime
+import kotlin.random.Random
 
 data class MotivationNoteSettings(
     val enabled: Boolean,
@@ -32,14 +33,17 @@ class MotivationNoteStore(private val store: KeyValueStore)
         store.writeString(KEY_HEADERS, headersRaw)
     }
 
-    fun slides(date: LocalDate, maximum: Int = MAX_SLIDES): List<MotivationSlide>
+    fun currentSlide(now: LocalDateTime = LocalDateTime.now()): MotivationSlide?
     {
         val settings = readSettings()
-        return createSlides(
+        if (!settings.enabled)
+        {
+            return null
+        }
+        return createCurrentSlide(
             parseNotes(settings.notesRaw),
             parseHeaders(settings.headersRaw),
-            date,
-            maximum,
+            now,
         )
     }
 
@@ -48,8 +52,6 @@ class MotivationNoteStore(private val store: KeyValueStore)
         private const val KEY_ENABLED = "motivation_enabled"
         private const val KEY_NOTES = "motivation_raw"
         private const val KEY_HEADERS = "motivation_headers_raw"
-        const val MAX_SLIDES = 12
-
         private val DEFAULT_NOTES_RAW = """
 "ಸದಾ ಮೌನಿ, ವಿನಯಶೀಲ — ಶಾಂತಚಿತ್ತ ನೀನು,
 ನಗೆಯ ನೆವದಿ ನಿನ್ನ ನಸು ಕೆಣಕಲು ನಾನು,
@@ -202,40 +204,32 @@ Pachu's forever, Kshitija's forever
             }
         }
 
-        fun createSlides(
+        fun createCurrentSlide(
             notes: List<String>,
             headers: List<String>,
-            date: LocalDate,
-            maximum: Int = MAX_SLIDES,
-        ): List<MotivationSlide>
+            now: LocalDateTime,
+        ): MotivationSlide?
         {
-            if (notes.isEmpty() || maximum <= 0)
+            if (notes.isEmpty())
             {
-                return emptyList()
+                return null
             }
-            val slideCount = if (notes.size == 1 && headers.isNotEmpty())
+            val date = now.toLocalDate()
+            val hourIndex = Math.floorMod(
+                date.toEpochDay() * 24L + now.hour,
+                notes.size.toLong(),
+            ).toInt()
+            val header = if (headers.isEmpty())
             {
-                minOf(4, maximum)
+                null
             }
             else
             {
-                minOf(notes.size, maximum)
+                val seed = date.toEpochDay() * 6364136223846793005L + 1442695040888963407L
+                headers[Random(seed).nextInt(headers.size)]
             }
-            return (0 until slideCount).map(
-                {
-                    index ->
-                    val note = notes[index % notes.size]
-                    val header = if (headers.isEmpty())
-                    {
-                        null
-                    }
-                    else
-                    {
-                        headers[(date.dayOfYear + index) % headers.size]
-                    }
-                    MotivationSlide(header, note, formatSlide(header, note))
-                },
-            )
+            val quote = notes[hourIndex]
+            return MotivationSlide(header, quote, formatSlide(header, quote))
         }
     }
 }
