@@ -7,6 +7,11 @@
         <item name="android:windowActionModeOverlay">true</item>
     </style>
 
+    <style name="WidgetDialogHostTheme" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+
     <style name="WidgetModePill">
         <item name="android:layout_height">match_parent</item>
         <item name="android:background">@drawable/widget_filter_pill</item>

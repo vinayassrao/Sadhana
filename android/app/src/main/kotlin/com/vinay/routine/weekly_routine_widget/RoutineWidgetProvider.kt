@@ -42,9 +42,89 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 refreshAll(context)
                 ReminderScheduler.rescheduleAll(context)
             }
+            SchemaKeys.ACTION_SELECT_DAY ->
+            {
+                val date = intent.getStringExtra("date")
+                if (InputSanitizer.isValidDateKey(date) && date != null)
+                {
+                    SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
+                        .writeString(SchemaKeys.KEY_WIDGET_DATE, date)
+                    refreshAll(context)
+                }
+            }
+            SchemaKeys.ACTION_TOGGLE_FILTER ->
+            {
+                val showAll = intent.getBooleanExtra("showAll", false)
+                SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
+                    .writeString(SchemaKeys.KEY_WIDGET_SHOW_ALL, showAll.toString())
+                refreshAll(context)
+            }
+            SchemaKeys.ACTION_TOGGLE_MODE ->
+            {
+                val date = intent.getStringExtra("date")
+                val mode = intent.getStringExtra("mode")
+                if (InputSanitizer.isValidDateKey(date) && date != null &&
+                    mode != null && RoutineRepository.create(context).toggleMode(date, mode) != null
+                )
+                {
+                    ReminderScheduler.rescheduleAll(context)
+                    refreshAll(context)
+                }
+            }
+            SchemaKeys.ACTION_WIDGET_ROW ->
+            {
+                handleRowAction(context, intent)
+            }
             else ->
             {
                 super.onReceive(context, intent)
+            }
+        }
+    }
+
+    private fun handleRowAction(context: Context, intent: Intent)
+    {
+        val date = intent.getStringExtra("date")
+        val id = intent.getStringExtra("id")
+        val kind = intent.getStringExtra("kind")
+        if (!InputSanitizer.isValidDateKey(date) || date == null || id.isNullOrEmpty())
+        {
+            return
+        }
+
+        if (kind == "remind" || kind == "add_sub")
+        {
+            if (android.os.Build.VERSION.SDK_INT < 31)
+            {
+                val activityIntent = Intent(context, WidgetActionActivity::class.java)
+                activityIntent.putExtra("kind", kind)
+                activityIntent.putExtra("date", date)
+                activityIntent.putExtra("id", id)
+                activityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(activityIntent)
+            }
+            return
+        }
+
+        val repo = RoutineRepository.create(context)
+        when (kind)
+        {
+            "task" ->
+            {
+                repo.toggleDone(date, id)
+                ReminderScheduler.rescheduleAll(context)
+                refreshAll(context)
+            }
+            "group_done" ->
+            {
+                repo.toggleGroupDone(date, id)
+                ReminderScheduler.rescheduleAll(context)
+                refreshAll(context)
+            }
+            "group" ->
+            {
+                repo.toggleExpanded(date, id)
+                refreshAll(context)
             }
         }
     }
@@ -200,11 +280,11 @@ class RoutineWidgetProvider : AppWidgetProvider()
                         theme,
                     ),
                 )
-                val dayIntent = Intent(context, WidgetActionActivity::class.java)
+                val dayIntent = Intent(context, RoutineWidgetProvider::class.java)
                 dayIntent.action = SchemaKeys.ACTION_SELECT_DAY
                 dayIntent.putExtra("date", dayKey)
                 dayIntent.data = Uri.parse("sadhana://widget/day/$dayKey")
-                val dayPending = PendingIntent.getActivity(
+                val dayPending = PendingIntent.getBroadcast(
                     context,
                     dayKey.hashCode(),
                     dayIntent,
@@ -283,10 +363,13 @@ class RoutineWidgetProvider : AppWidgetProvider()
             bindRemoteList(views, serviceIntent)
             views.setEmptyView(R.id.task_list, R.id.empty_view)
 
-            val template = PendingIntent.getActivity(
+            val templateIntent = Intent(context, RoutineWidgetProvider::class.java)
+            templateIntent.action = SchemaKeys.ACTION_WIDGET_ROW
+            templateIntent.data = Uri.parse("sadhana://widget/rows/$widgetId")
+            val template = PendingIntent.getBroadcast(
                 context,
-                0,
-                Intent(context, WidgetActionActivity::class.java),
+                widgetId,
+                templateIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             )
             views.setPendingIntentTemplate(R.id.task_list, template)
@@ -363,12 +446,12 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 ),
             )
             setPillBackground(views, pillId, background)
-            val intent = Intent(context, WidgetActionActivity::class.java)
-            intent.putExtra("kind", "mode")
+            val intent = Intent(context, RoutineWidgetProvider::class.java)
+            intent.action = SchemaKeys.ACTION_TOGGLE_MODE
             intent.putExtra("mode", mode)
             intent.putExtra("date", date)
             intent.data = Uri.parse("sadhana://widget/mode/$date/$mode")
-            val pending = PendingIntent.getActivity(
+            val pending = PendingIntent.getBroadcast(
                 context,
                 "$date|$mode".hashCode(),
                 intent,
@@ -418,11 +501,11 @@ class RoutineWidgetProvider : AppWidgetProvider()
         private fun filterIntent(context: Context, showAll: Boolean): PendingIntent
         {
             val mode = if (showAll) "all" else "remaining"
-            val intent = Intent(context, WidgetActionActivity::class.java)
+            val intent = Intent(context, RoutineWidgetProvider::class.java)
             intent.action = SchemaKeys.ACTION_TOGGLE_FILTER
             intent.putExtra("showAll", showAll)
             intent.data = Uri.parse("sadhana://widget/filter/$mode")
-            return PendingIntent.getActivity(
+            return PendingIntent.getBroadcast(
                 context,
                 if (showAll) 102 else 103,
                 intent,

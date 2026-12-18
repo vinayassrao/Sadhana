@@ -27,6 +27,8 @@ object SchemaKeys
     const val ACTION_OPEN_THEME = "com.vinay.routine.weekly_routine_widget.OPEN_THEME"
     const val ACTION_SELECT_DAY = "com.vinay.routine.weekly_routine_widget.SELECT_DAY"
     const val ACTION_TOGGLE_FILTER = "com.vinay.routine.weekly_routine_widget.TOGGLE_FILTER"
+    const val ACTION_TOGGLE_MODE = "com.vinay.routine.weekly_routine_widget.TOGGLE_MODE"
+    const val ACTION_WIDGET_ROW = "com.vinay.routine.weekly_routine_widget.WIDGET_ROW"
     const val ACTION_FIRE = "com.vinay.routine.weekly_routine_widget.ALARM_FIRE"
     const val ACTION_MARK_DONE = "com.vinay.routine.weekly_routine_widget.ALARM_DONE"
 

@@ -1,5 +1,6 @@
 package com.vinay.routine.weekly_routine_widget
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -8,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.net.Uri
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
@@ -114,12 +116,8 @@ class RoutineRowsFactory(
             views.setViewVisibility(R.id.row_check, View.GONE)
             views.setViewVisibility(R.id.row_reminder, View.GONE)
             views.setViewVisibility(R.id.row_expand, View.GONE)
-            val addSubFill = Intent()
-            addSubFill.putExtra("id", row.id)
-            addSubFill.putExtra("date", row.date)
-            addSubFill.putExtra("kind", "add_sub")
-            views.setOnClickFillInIntent(R.id.row_main, addSubFill)
-            views.setOnClickFillInIntent(R.id.row_badge_root, addSubFill)
+            bindDialogAction(views, R.id.row_main, "add_sub", row.date, row.id)
+            bindDialogAction(views, R.id.row_badge_root, "add_sub", row.date, row.id)
             return views
         }
 
@@ -185,12 +183,46 @@ class RoutineRowsFactory(
         views.setInt(R.id.row_bell, "setColorFilter", bellColor)
         views.setTextViewText(R.id.row_bell_time, row.remindTime.orEmpty())
         views.setTextColor(R.id.row_bell_time, theme.mutedText)
-        val remindFill = Intent()
-        remindFill.putExtra("id", row.id)
-        remindFill.putExtra("date", row.date)
-        remindFill.putExtra("kind", "remind")
-        views.setOnClickFillInIntent(R.id.row_reminder, remindFill)
+        bindDialogAction(views, R.id.row_reminder, "remind", row.date, row.id)
         return views
+    }
+
+    private fun bindDialogAction(
+        views: RemoteViews,
+        viewId: Int,
+        kind: String,
+        date: String,
+        id: String,
+    )
+    {
+        if (Build.VERSION.SDK_INT >= 31)
+        {
+            val activityIntent = Intent(context, WidgetActionActivity::class.java)
+            activityIntent.putExtra("kind", kind)
+            activityIntent.putExtra("date", date)
+            activityIntent.putExtra("id", id)
+            activityIntent.data = Uri.parse(
+                "sadhana://widget/dialog/$kind/${Uri.encode(date)}/${Uri.encode(id)}",
+            )
+            val pending = PendingIntent.getActivity(
+                context,
+                "$date|$id|$kind".hashCode(),
+                activityIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            views.setOnClickResponse(
+                viewId,
+                RemoteViews.RemoteResponse.fromPendingIntent(pending),
+            )
+        }
+        else
+        {
+            val fillIn = Intent()
+            fillIn.putExtra("id", id)
+            fillIn.putExtra("date", date)
+            fillIn.putExtra("kind", kind)
+            views.setOnClickFillInIntent(viewId, fillIn)
+        }
     }
 
     private fun badgeFor(row: WidgetRow): TaskBadge
