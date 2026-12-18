@@ -56,6 +56,11 @@ data class WidgetTheme(
         return copy(blurRadius = value.coerceIn(MIN_BLUR_RADIUS, MAX_BLUR_RADIUS))
     }
 
+    fun withAccent(accentColor: Int): WidgetTheme
+    {
+        return copy(palette = palette.copy(accent = accentColor))
+    }
+
     fun toJson(): String
     {
         val json = JSONObject()

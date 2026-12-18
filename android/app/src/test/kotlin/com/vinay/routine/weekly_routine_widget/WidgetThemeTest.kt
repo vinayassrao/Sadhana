@@ -35,4 +35,23 @@ class WidgetThemeTest
         assertEquals(WidgetTheme.MAX_BLUR_RADIUS, restored.blurRadius)
         assertEquals(WidgetTheme.MIN_SCRIM_OPACITY, restored.scrimOpacity)
     }
+
+    @Test
+    fun withAccentChangesOnlyThePaletteAccent()
+    {
+        val palette = ThemeCatalog.paletteFor("midnight_ocean")
+        val theme = WidgetTheme(
+            themeId = palette.id,
+            palette = palette,
+            scrimOpacity = 0.63f,
+            blurRadius = 27,
+        )
+        val updated = theme.withAccent(0xfff43f5e.toInt())
+
+        assertEquals(0xfff43f5e.toInt(), updated.accent)
+        assertEquals(theme.palette.copy(accent = updated.accent), updated.palette)
+        assertEquals(theme.themeId, updated.themeId)
+        assertEquals(theme.scrimOpacity, updated.scrimOpacity)
+        assertEquals(theme.blurRadius, updated.blurRadius)
+    }
 }

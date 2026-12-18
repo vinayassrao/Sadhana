@@ -43,6 +43,12 @@ private data class ThemeCardBinding(
     val check: TextView,
 )
 
+private data class AccentSwatchBinding(
+    val palette: ThemePalette,
+    val ring: FrameLayout,
+    val check: TextView,
+)
+
 class MainActivity : AppCompatActivity()
 {
     private lateinit var studioRoot: LinearLayout
@@ -54,6 +60,7 @@ class MainActivity : AppCompatActivity()
     private lateinit var saveButton: MaterialButton
     private lateinit var galleryButton: MaterialButton
     private lateinit var removeButton: MaterialButton
+    private lateinit var accentNameView: TextView
     private var theme = WidgetTheme.initial()
     private lateinit var savedTheme: WidgetTheme
     private val draftPhotoFiles = linkedSetOf<String>()
@@ -62,6 +69,19 @@ class MainActivity : AppCompatActivity()
     private val mutedTextViews = mutableListOf<TextView>()
     private val accentTextViews = mutableListOf<TextView>()
     private val themeCards = linkedMapOf<String, ThemeCardBinding>()
+    private val accentSwatches = linkedMapOf<Int, AccentSwatchBinding>()
+    private val accentPalettes = listOf(
+        "solar_ember",
+        "sandstone_temple",
+        "crimson_velvet",
+        "sakura_silk",
+        "aurora_lotus",
+        "electric_iris",
+        "glacier_sky",
+        "midnight_ocean",
+        "jade_sanctuary",
+        "cyber_moss",
+    ).map(ThemeCatalog::paletteFor)
 
     private val photoPicker = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -191,6 +211,7 @@ class MainActivity : AppCompatActivity()
         content.orientation = LinearLayout.VERTICAL
 
         buildPreviewSection(content)
+        buildAccentSection(content)
         buildThemeSection(content)
         buildPhotoControlsSection(content)
 
@@ -258,6 +279,84 @@ class MainActivity : AppCompatActivity()
             index += 2
         }
         content.addView(card, matchWrap(top = 16))
+    }
+
+    private fun buildAccentSection(content: LinearLayout)
+    {
+        val card = createSectionCard()
+        val body = sectionBody(card)
+        val heading = LinearLayout(this)
+        heading.orientation = LinearLayout.HORIZONTAL
+        heading.gravity = Gravity.CENTER_VERTICAL
+        heading.addView(
+            primaryLabel("Accent Color", 17f, true),
+            LinearLayout.LayoutParams(0, dp(26), 1f),
+        )
+        accentNameView = accentLabel("", 12f, true)
+        accentNameView.gravity = Gravity.END
+        heading.addView(
+            accentNameView,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(26)),
+        )
+        body.addView(heading, matchWrap())
+
+        for (rowIndex in 0 until 2)
+        {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER
+            for (columnIndex in 0 until 5)
+            {
+                val palette = accentPalettes[rowIndex * 5 + columnIndex]
+                row.addView(
+                    accentSwatch(palette),
+                    LinearLayout.LayoutParams(0, dp(46), 1f),
+                )
+            }
+            body.addView(row, matchWrap(top = if (rowIndex == 0) 8 else 2))
+        }
+        content.addView(card, matchWrap(top = 16))
+    }
+
+    private fun accentSwatch(palette: ThemePalette): FrameLayout
+    {
+        val button = FrameLayout(this)
+        button.isClickable = true
+        button.isFocusable = true
+        button.contentDescription = "Select ${palette.name} accent"
+
+        val ring = FrameLayout(this)
+        val swatch = View(this)
+        swatch.background = circleBackground(palette.accent)
+        ring.addView(
+            swatch,
+            FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER),
+        )
+        val check = TextView(this)
+        check.text = "✓"
+        check.textSize = 16f
+        check.setTypeface(check.typeface, Typeface.BOLD)
+        check.gravity = Gravity.CENTER
+        check.visibility = View.GONE
+        ring.addView(
+            check,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        button.addView(
+            ring,
+            FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER),
+        )
+        accentSwatches[palette.accent] = AccentSwatchBinding(palette, ring, check)
+        button.setOnClickListener(
+            {
+                theme = theme.withAccent(palette.accent)
+                renderStudio()
+            },
+        )
+        return button
     }
 
     private fun buildPhotoControlsSection(content: LinearLayout)
@@ -592,6 +691,31 @@ class MainActivity : AppCompatActivity()
                 binding.check.setTextColor(binding.palette.text)
             },
         )
+        val activeAccent = accentPalettes.firstOrNull(
+            {
+                palette -> palette.accent == theme.accent
+            },
+        )
+        accentNameView.text = activeAccent?.name ?: if (theme.usesGalleryPhoto)
+        {
+            "Gallery Photo"
+        }
+        else
+        {
+            "Custom"
+        }
+        accentSwatches.values.forEach(
+            {
+                binding ->
+                val selected = binding.palette.accent == theme.accent
+                binding.ring.background = circleOutline(
+                    if (selected) theme.text else hairline(theme.mutedText),
+                    dp(if (selected) 2 else 1),
+                )
+                binding.check.visibility = if (selected) View.VISIBLE else View.GONE
+                binding.check.setTextColor(contrastColor(binding.palette.accent))
+            },
+        )
 
         val accentTextColor = if (ColorUtils.calculateLuminance(theme.accent) > 0.55)
         {
@@ -661,6 +785,27 @@ class MainActivity : AppCompatActivity()
         background.shape = GradientDrawable.OVAL
         background.setColor(color)
         return background
+    }
+
+    private fun circleOutline(color: Int, strokeWidth: Int): GradientDrawable
+    {
+        val background = GradientDrawable()
+        background.shape = GradientDrawable.OVAL
+        background.setColor(Color.TRANSPARENT)
+        background.setStroke(strokeWidth, color)
+        return background
+    }
+
+    private fun contrastColor(background: Int): Int
+    {
+        return if (ColorUtils.calculateLuminance(background) > 0.55)
+        {
+            Color.rgb(17, 24, 39)
+        }
+        else
+        {
+            Color.WHITE
+        }
     }
 
     private fun importGalleryPhoto(uri: Uri): WidgetTheme
