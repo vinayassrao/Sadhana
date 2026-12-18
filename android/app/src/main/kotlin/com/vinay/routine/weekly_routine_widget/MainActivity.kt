@@ -273,10 +273,18 @@ class MainActivity : AppCompatActivity()
         title.typeface = wordmarkTypeface()
         title.maxLines = 1
         title.ellipsize = TextUtils.TruncateAt.END
-        val subtitle = mutedLabel("Customize your full-screen home widget", 12f)
+        val subtitle = mutedLabel("Customize your full-screen home widget", 11f)
+        subtitle.maxLines = 2
+        subtitle.ellipsize = TextUtils.TruncateAt.END
         titleColumn.addView(title, matchWrap())
         titleColumn.addView(subtitle, matchWrap(top = 2))
-        header.addView(titleColumn, LinearLayout.LayoutParams(0, dp(54), 1f))
+        val titleColumnParams = LinearLayout.LayoutParams(
+            0,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            1f,
+        )
+        titleColumnParams.marginEnd = dp(8)
+        header.addView(titleColumn, titleColumnParams)
 
         saveButton = MaterialButton(this)
         saveButton.text = "Save"
