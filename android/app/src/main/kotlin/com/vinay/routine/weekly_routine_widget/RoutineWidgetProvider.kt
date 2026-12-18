@@ -8,6 +8,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StyleSpan
+import android.graphics.Typeface
 import android.widget.RemoteViews
 import androidx.core.graphics.ColorUtils
 import java.time.LocalDate
@@ -183,12 +187,21 @@ class RoutineWidgetProvider : AppWidgetProvider()
             )
             val selectedIndex = weekDays.indexOf(selected)
             val (done, total) = weekProgress[selectedIndex]
-            val maxBar = if (total == 0) 1 else total
-            val allDone = total > 0 && done == total
-
+            val percentage = if (total == 0) 0 else done * 100 / total
             views.setTextViewText(
                 R.id.widget_date,
-                selected.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())),
+                (
+                    selected.format(DateTimeFormatter.ofPattern("EEE · d MMM", Locale.US)) +
+                        " · ${repo.completedDayStreak(selected)}D"
+                    ).uppercase(Locale.US),
+            )
+            views.setTextViewText(R.id.widget_title, "Sadhana")
+            views.setTextViewText(R.id.widget_progress, "$percentage%")
+            views.setTextViewText(R.id.widget_progress_count, "$done OF $total")
+            views.setInt(
+                R.id.widget_header_divider,
+                "setBackgroundColor",
+                ColorUtils.setAlphaComponent(theme.mutedText, 28),
             )
             views.setImageViewBitmap(
                 R.id.widget_add,
@@ -206,31 +219,10 @@ class RoutineWidgetProvider : AppWidgetProvider()
                     theme.accent,
                 ),
             )
-            views.setTextViewText(
-                R.id.widget_progress,
-                if (allDone) "✓ $done / $total" else "$done / $total",
-            )
-            views.setTextColor(R.id.widget_date, theme.text)
-            views.setTextColor(R.id.widget_progress, if (allDone) theme.secondaryAccent else theme.accent)
-            views.setProgressBar(R.id.widget_bar, maxBar, done, false)
-            if (android.os.Build.VERSION.SDK_INT >= 31)
-            {
-                views.setColorStateList(
-                    R.id.widget_bar,
-                    "setProgressTintList",
-                    android.content.res.ColorStateList.valueOf(theme.accent),
-                )
-            }
-            setPillBackground(
-                views,
-                R.id.widget_add,
-                ColorUtils.setAlphaComponent(theme.surface, 190),
-            )
-            setPillBackground(
-                views,
-                R.id.widget_theme,
-                ColorUtils.setAlphaComponent(theme.surface, 190),
-            )
+            views.setTextColor(R.id.widget_date, theme.mutedText)
+            views.setTextColor(R.id.widget_progress, theme.accent)
+            views.setTextColor(R.id.widget_progress_count, theme.mutedText)
+            views.setTextColor(R.id.widget_title, theme.text)
             if (android.os.Build.VERSION.SDK_INT >= 31)
             {
                 views.setColorStateList(
@@ -269,7 +261,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 val isSelected = day == selected
                 views.setImageViewBitmap(
                     ringId,
-                    WidgetIconRenderer.progressRingBitmap(
+                    WidgetIconRenderer.weekDashBitmap(
                         context,
                         dayLetters[index],
                         dayDone,
@@ -291,26 +283,23 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 views.setOnClickPendingIntent(tileId, dayPending)
             }
 
-            val activeTextColor = contrastColor(theme.accent)
             val remainingActive = !showAll
             val allActive = showAll
             views.setTextColor(
                 R.id.widget_filter_remaining,
-                if (remainingActive) activeTextColor else theme.mutedText,
+                if (remainingActive) theme.accent else theme.mutedText,
             )
             views.setTextColor(
                 R.id.widget_filter_all,
-                if (allActive) activeTextColor else theme.mutedText,
+                if (allActive) theme.accent else theme.mutedText,
             )
-            setPillBackground(
-                views,
+            views.setTextViewText(
                 R.id.widget_filter_remaining,
-                if (remainingActive) theme.accent else ColorUtils.setAlphaComponent(theme.surface, 198),
+                activeTabText("REMAINING", remainingActive),
             )
-            setPillBackground(
-                views,
+            views.setTextViewText(
                 R.id.widget_filter_all,
-                if (allActive) theme.accent else ColorUtils.setAlphaComponent(theme.surface, 198),
+                activeTabText("ALL", allActive),
             )
             val remainingIntent = filterIntent(context, false)
             val allIntent = filterIntent(context, true)
@@ -328,7 +317,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 R.id.widget_mode_fasting,
                 R.id.widget_mode_fasting_label,
                 R.id.widget_mode_fasting_icon,
-                R.drawable.ic_vec_moon,
+                R.drawable.ic_vec_tulsi,
             )
             setModePill(
                 context,
@@ -382,6 +371,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
                 views.setOnClickPendingIntent(R.id.widget_date, open)
+                views.setOnClickPendingIntent(R.id.widget_title, open)
                 views.setOnClickPendingIntent(R.id.widget_progress, open)
             }
 
@@ -431,7 +421,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
             }
             else
             {
-                ColorUtils.setAlphaComponent(theme.surface, 198)
+                ColorUtils.setAlphaComponent(theme.mutedText, 92)
             }
             val activeTextColor = contrastColor(theme.accent)
             views.setTextColor(labelId, if (enabled) activeTextColor else theme.mutedText)
@@ -442,6 +432,11 @@ class RoutineWidgetProvider : AppWidgetProvider()
                     iconRes,
                     if (enabled) activeTextColor else theme.accent,
                 ),
+            )
+            views.setInt(
+                pillId,
+                "setBackgroundResource",
+                if (enabled) R.drawable.widget_filter_pill else R.drawable.widget_mode_outline,
             )
             setPillBackground(views, pillId, background)
             val intent = Intent(context, RoutineWidgetProvider::class.java)
@@ -476,7 +471,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
 
         private fun contrastColor(background: Int): Int
         {
-            return if (ColorUtils.calculateLuminance(background) > 0.55)
+            return if (ColorUtils.calculateLuminance(background) > 0.62)
             {
                 Color.rgb(17, 24, 39)
             }
@@ -494,6 +489,22 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 return LocalDate.parse(raw, DATE_KEY_FORMAT)
             }
             return LocalDate.now()
+        }
+
+        private fun activeTabText(value: String, active: Boolean): CharSequence
+        {
+            if (!active)
+            {
+                return value
+            }
+            val styled = SpannableString(value)
+            styled.setSpan(
+                StyleSpan(Typeface.BOLD),
+                0,
+                value.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+            return styled
         }
 
         private fun filterIntent(context: Context, showAll: Boolean): PendingIntent
@@ -514,13 +525,13 @@ class RoutineWidgetProvider : AppWidgetProvider()
         private val DATE_KEY_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
         private val dayLetters = arrayOf("S", "M", "T", "W", "T", "F", "S")
         private val dayRingIds = intArrayOf(
-            R.id.widget_day_ring_0,
-            R.id.widget_day_ring_1,
-            R.id.widget_day_ring_2,
-            R.id.widget_day_ring_3,
-            R.id.widget_day_ring_4,
-            R.id.widget_day_ring_5,
-            R.id.widget_day_ring_6,
+            R.id.widget_day_dash_0,
+            R.id.widget_day_dash_1,
+            R.id.widget_day_dash_2,
+            R.id.widget_day_dash_3,
+            R.id.widget_day_dash_4,
+            R.id.widget_day_dash_5,
+            R.id.widget_day_dash_6,
         )
         private val dayTileIds = intArrayOf(
             R.id.widget_day_0,

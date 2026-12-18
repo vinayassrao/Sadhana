@@ -36,45 +36,71 @@
             android:paddingStart="4dp"
             android:paddingEnd="4dp">
 
-            <TextView
-                android:id="@+id/widget_date"
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textColor="#F8FAFC"
-                android:textSize="17sp"
-                android:textStyle="bold" />
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/widget_progress"
+                <TextView
+                    android:id="@+id/widget_date"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:textColor="#94A3B8"
+                    android:textSize="9sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Sadhana"
+                    android:textColor="#F8FAFC"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:paddingStart="4dp"
-                android:paddingTop="2dp"
-                android:paddingEnd="4dp"
-                android:paddingBottom="2dp"
-                android:textColor="#A5B4FC"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:gravity="end"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_progress"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:textColor="#A5B4FC"
+                    android:textSize="21sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_progress_count"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:textColor="#94A3B8"
+                    android:textSize="9sp" />
+            </LinearLayout>
 
         </LinearLayout>
 
-        <ProgressBar
-            android:id="@+id/widget_bar"
-            style="?android:attr/progressBarStyleHorizontal"
+        <FrameLayout
+            android:id="@+id/widget_header_divider"
             android:layout_width="match_parent"
-            android:layout_height="3dp"
-            android:layout_marginStart="2dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginEnd="2dp"
-            android:layout_marginBottom="10dp"
-            android:progressDrawable="@drawable/widget_progress_bar" />
+            android:layout_height="1dp"
+            android:layout_marginTop="10dp"
+            android:layout_marginBottom="8dp"
+            android:background="#1CFFFFFF" />
 
         <LinearLayout
             android:id="@+id/widget_week"
             android:layout_width="match_parent"
-            android:layout_height="34dp"
-            android:layout_marginBottom="10dp"
+            android:layout_height="40dp"
+            android:layout_marginBottom="8dp"
             android:gravity="center"
             android:orientation="horizontal">
 
@@ -82,49 +108,49 @@
                 android:id="@+id/widget_day_0"
                 style="@style/WidgetDayCell">
                 <ImageView
-                    android:id="@+id/widget_day_ring_0"
+                    android:id="@+id/widget_day_dash_0"
                     style="@style/WidgetDayRing" />
             </FrameLayout>
             <FrameLayout
                 android:id="@+id/widget_day_1"
                 style="@style/WidgetDayCell">
                 <ImageView
-                    android:id="@+id/widget_day_ring_1"
+                    android:id="@+id/widget_day_dash_1"
                     style="@style/WidgetDayRing" />
             </FrameLayout>
             <FrameLayout
                 android:id="@+id/widget_day_2"
                 style="@style/WidgetDayCell">
                 <ImageView
-                    android:id="@+id/widget_day_ring_2"
+                    android:id="@+id/widget_day_dash_2"
                     style="@style/WidgetDayRing" />
             </FrameLayout>
             <FrameLayout
                 android:id="@+id/widget_day_3"
                 style="@style/WidgetDayCell">
                 <ImageView
-                    android:id="@+id/widget_day_ring_3"
+                    android:id="@+id/widget_day_dash_3"
                     style="@style/WidgetDayRing" />
             </FrameLayout>
             <FrameLayout
                 android:id="@+id/widget_day_4"
                 style="@style/WidgetDayCell">
                 <ImageView
-                    android:id="@+id/widget_day_ring_4"
+                    android:id="@+id/widget_day_dash_4"
                     style="@style/WidgetDayRing" />
             </FrameLayout>
             <FrameLayout
                 android:id="@+id/widget_day_5"
                 style="@style/WidgetDayCell">
                 <ImageView
-                    android:id="@+id/widget_day_ring_5"
+                    android:id="@+id/widget_day_dash_5"
                     style="@style/WidgetDayRing" />
             </FrameLayout>
             <FrameLayout
                 android:id="@+id/widget_day_6"
                 style="@style/WidgetDayCell">
                 <ImageView
-                    android:id="@+id/widget_day_ring_6"
+                    android:id="@+id/widget_day_dash_6"
                     style="@style/WidgetDayRing" />
             </FrameLayout>
         </LinearLayout>
@@ -132,9 +158,8 @@
         <LinearLayout
             android:id="@+id/widget_modes"
             android:layout_width="match_parent"
-            android:layout_height="34dp"
-            android:layout_marginTop="2dp"
-            android:layout_marginBottom="10dp"
+            android:layout_height="32dp"
+            android:layout_marginBottom="6dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -146,11 +171,11 @@
                 <ImageView
                     android:id="@+id/widget_mode_fasting_icon"
                     style="@style/WidgetModeIcon"
-                    android:src="@drawable/ic_vec_moon" />
+                    android:src="@drawable/ic_vec_tulsi" />
                 <TextView
                     android:id="@+id/widget_mode_fasting_label"
                     style="@style/WidgetModeLabel"
-                    android:text="Fasting" />
+                    android:text="FAST" />
             </LinearLayout>
 
             <LinearLayout
@@ -166,7 +191,7 @@
                 <TextView
                     android:id="@+id/widget_mode_sankashti_label"
                     style="@style/WidgetModeLabel"
-                    android:text="Sankashti" />
+                    android:text="SANKASHTI" />
             </LinearLayout>
 
             <LinearLayout
@@ -182,15 +207,15 @@
                 <TextView
                     android:id="@+id/widget_mode_contest_label"
                     style="@style/WidgetModeLabel"
-                    android:text="Contest" />
+                    android:text="CONTEST" />
             </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/widget_filters"
             android:layout_width="match_parent"
-            android:layout_height="32dp"
-            android:layout_marginBottom="12dp"
+            android:layout_height="28dp"
+            android:layout_marginBottom="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="3dp">
@@ -199,14 +224,10 @@
                 android:id="@+id/widget_filter_remaining"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/widget_filter_pill"
-                android:paddingStart="10dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="10dp"
-                android:paddingBottom="4dp"
-                android:text="Remaining"
+                android:fontFamily="monospace"
+                android:text="REMAINING"
                 android:textColor="#F8FAFC"
-                android:textSize="10sp"
+                android:textSize="9sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -214,15 +235,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/widget_filter_pill"
-                android:paddingStart="10dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="10dp"
-                android:paddingBottom="4dp"
-                android:text="All"
+                android:fontFamily="monospace"
+                android:text="ALL"
                 android:textColor="#94A3B8"
-                android:textSize="10sp"
-                android:textStyle="bold" />
+                android:textSize="9sp"
+                android:textStyle="normal" />
 
             <FrameLayout
                 android:layout_width="0dp"
@@ -234,7 +251,6 @@
                 android:layout_width="28dp"
                 android:layout_height="28dp"
                 android:layout_marginEnd="5dp"
-                android:background="@drawable/widget_pill_add"
                 android:contentDescription="Widget theme"
                 android:padding="6dp"
                 android:src="@drawable/ic_vec_palette" />
@@ -243,7 +259,6 @@
                 android:id="@+id/widget_add"
                 android:layout_width="28dp"
                 android:layout_height="28dp"
-                android:background="@drawable/widget_pill_add"
                 android:contentDescription="Add task"
                 android:padding="6dp"
                 android:src="@drawable/ic_add" />

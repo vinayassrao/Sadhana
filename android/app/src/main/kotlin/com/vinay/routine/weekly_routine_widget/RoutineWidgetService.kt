@@ -13,7 +13,6 @@ import androidx.core.graphics.ColorUtils
 
 private data class TaskBadge(
     val icon: Int,
-    val color: Int,
 )
 
 class RoutineWidgetService : RemoteViewsService()
@@ -68,7 +67,7 @@ class RoutineRowsFactory(
         val row = rows[position]
         val badge = if (row.kind == WidgetRowProjector.ROW_ADD_SUB)
         {
-            TaskBadge(R.drawable.ic_add, Color.rgb(94, 132, 171))
+            TaskBadge(R.drawable.ic_add)
         }
         else
         {
@@ -76,16 +75,16 @@ class RoutineRowsFactory(
         }
         val rowColor = if (row.completed)
         {
-            val blendAmount = if (theme.palette.isDark) 0.34f else 0.24f
-            ColorUtils.blendARGB(theme.surface, badge.color, blendAmount)
+            val blendAmount = if (theme.palette.isDark) 0.18f else 0.13f
+            ColorUtils.blendARGB(theme.surface, theme.accent, blendAmount)
         }
         else
         {
             theme.surface
         }
-        val rowBackgroundColor = if (row.completed && theme.usesGalleryPhoto)
+        val rowBackgroundColor = if (theme.usesGalleryPhoto)
         {
-            ColorUtils.setAlphaComponent(rowColor, 240)
+            ColorUtils.setAlphaComponent(rowColor, if (row.completed) 240 else 218)
         }
         else
         {
@@ -95,15 +94,21 @@ class RoutineRowsFactory(
             views,
             if (row.completed) R.drawable.widget_row_bg_done else R.drawable.widget_row_bg,
             rowBackgroundColor,
+            if (row.completed) ColorUtils.setAlphaComponent(theme.accent, 112) else
+            {
+                ColorUtils.setAlphaComponent(theme.mutedText, 58)
+            },
         )
         views.setImageViewBitmap(
             R.id.row_badge,
-            WidgetIconRenderer.badgeBitmap(context, badge.color, badge.icon),
+            WidgetIconRenderer.badgeBitmap(context, badge.icon, theme, row.completed),
         )
         views.setTextViewText(R.id.row_title, row.title)
         views.setTextViewText(R.id.row_tag, row.tag)
+        views.setTextViewText(R.id.row_subtitle, row.subtitle)
         views.setTextColor(R.id.row_title, theme.text)
         views.setTextColor(R.id.row_tag, theme.mutedText)
+        views.setTextColor(R.id.row_subtitle, theme.mutedText)
         views.setInt(
             R.id.row_title,
             "setPaintFlags",
@@ -112,7 +117,12 @@ class RoutineRowsFactory(
         views.setViewVisibility(R.id.row_check, View.VISIBLE)
         views.setImageViewBitmap(
             R.id.row_check,
-            WidgetIconRenderer.checkRingBitmap(context, badge.color, row.completed),
+            WidgetIconRenderer.checkRingBitmap(
+                context,
+                theme.accent,
+                row.completed,
+                foreground = contrastColor(theme.accent),
+            ),
         )
         views.setViewVisibility(R.id.row_expand, View.GONE)
         views.setViewVisibility(R.id.row_reminder, View.VISIBLE)
@@ -122,7 +132,7 @@ class RoutineRowsFactory(
         if (row.kind == WidgetRowProjector.ROW_ADD_SUB)
         {
             views.setTextColor(R.id.row_title, theme.accent)
-            views.setViewPadding(R.id.row_root, dp(24), dp(8), dp(8), dp(8))
+            views.setViewPadding(R.id.row_content, dp(24), dp(8), dp(8), dp(8))
             views.setViewVisibility(R.id.row_check, View.GONE)
             views.setViewVisibility(R.id.row_reminder, View.GONE)
             views.setViewVisibility(R.id.row_expand, View.GONE)
@@ -138,7 +148,7 @@ class RoutineRowsFactory(
                 R.id.row_expand,
                 if (row.checked) R.drawable.ic_chevron_down else R.drawable.ic_chevron_right,
             )
-            views.setInt(R.id.row_expand, "setColorFilter", badge.color)
+            views.setInt(R.id.row_expand, "setColorFilter", theme.mutedText)
             views.setTextColor(R.id.row_title, theme.text)
         }
         else
@@ -147,11 +157,11 @@ class RoutineRowsFactory(
         }
         if (row.kind == WidgetRowProjector.ROW_SUB)
         {
-            views.setViewPadding(R.id.row_root, dp(24), dp(8), dp(8), dp(8))
+            views.setViewPadding(R.id.row_content, dp(24), dp(8), dp(8), dp(8))
         }
         else
         {
-            views.setViewPadding(R.id.row_root, dp(10), dp(8), dp(8), dp(8))
+            views.setViewPadding(R.id.row_content, dp(10), dp(8), dp(8), dp(8))
         }
 
         val mainFill = Intent()
@@ -183,16 +193,35 @@ class RoutineRowsFactory(
         }
         val bellColor = if (row.remindTime != null && row.remindOn)
         {
-            theme.secondaryAccent
+            theme.accent
         }
         else
         {
-            theme.mutedText
+            ColorUtils.setAlphaComponent(theme.mutedText, 51)
         }
         views.setImageViewResource(R.id.row_bell, bellRes)
         views.setInt(R.id.row_bell, "setColorFilter", bellColor)
         views.setTextViewText(R.id.row_bell_time, row.remindTime.orEmpty())
-        views.setTextColor(R.id.row_bell_time, theme.mutedText)
+        val reminderActive = row.remindTime != null && row.remindOn
+        views.setTextColor(
+            R.id.row_bell_time,
+            if (reminderActive) theme.accent else theme.mutedText,
+        )
+        if (reminderActive)
+        {
+            views.setInt(R.id.row_bell_time, "setBackgroundResource", R.drawable.widget_bell_bg)
+            setViewBackgroundTint(
+                views,
+                R.id.row_bell_time,
+                ColorUtils.setAlphaComponent(theme.accent, 38),
+            )
+            views.setViewPadding(R.id.row_bell_time, dp(4), dp(2), dp(4), dp(2))
+        }
+        else
+        {
+            views.setInt(R.id.row_bell_time, "setBackgroundColor", Color.TRANSPARENT)
+            views.setViewPadding(R.id.row_bell_time, 0, 0, 0, 0)
+        }
         bindDialogAction(views, R.id.row_reminder, "remind", row.date, row.id)
         return views
     }
@@ -216,58 +245,24 @@ class RoutineRowsFactory(
     {
         return when
         {
-            row.id == "sandhya" || row.id == "sandhya_am" || row.id == "sandhya_pm" -> TaskBadge(
-                R.drawable.ic_vec_lotus,
-                Color.rgb(235, 134, 125),
-            )
+            row.id == "sandhya" || row.id == "sandhya_am" || row.id == "sandhya_pm" ->
+                TaskBadge(R.drawable.ic_vec_lotus)
             row.id == "slokas_am" || row.id == "slokas_pm" ||
                 row.id == "special_sloka" || row.id in SLOKA_SUB_IDS ->
             {
-                TaskBadge(
-                    R.drawable.ic_vec_diya,
-                    Color.rgb(229, 154, 60),
-                )
+                TaskBadge(R.drawable.ic_vec_diya)
             }
-            row.id == "jog" -> TaskBadge(
-                R.drawable.ic_vec_runner,
-                Color.rgb(125, 181, 98),
-            )
-            row.id == "temple" -> TaskBadge(
-                R.drawable.ic_vec_temple,
-                Color.rgb(229, 154, 60),
-            )
-            row.id == "daytime" && row.title == "Job" -> TaskBadge(
-                R.drawable.ic_vec_laptop,
-                Color.rgb(94, 132, 171),
-            )
-            row.id == "daytime" -> TaskBadge(
-                R.drawable.ic_vec_game,
-                Color.rgb(94, 132, 171),
-            )
-            row.id == "workout" -> TaskBadge(
-                R.drawable.ic_vec_dumbbell,
-                Color.rgb(125, 181, 98),
-            )
-            row.id == "udemy" -> TaskBadge(
-                R.drawable.ic_vec_book,
-                Color.rgb(54, 95, 138),
-            )
-            row.id == "contest" -> TaskBadge(
-                R.drawable.ic_vec_trophy,
-                Color.rgb(108, 99, 201),
-            )
-            row.id == "coding" || row.id.startsWith("code_") -> TaskBadge(
-                R.drawable.ic_vec_terminal,
-                Color.rgb(94, 132, 171),
-            )
-            row.id == "journal" -> TaskBadge(
-                R.drawable.ic_vec_journal,
-                Color.rgb(157, 72, 108),
-            )
-            else -> TaskBadge(
-                R.drawable.ic_vec_game,
-                Color.rgb(94, 132, 171),
-            )
+            row.id == "jog" -> TaskBadge(R.drawable.ic_vec_runner)
+            row.id == "temple" -> TaskBadge(R.drawable.ic_vec_temple)
+            row.id == "daytime" && row.title == "Job" -> TaskBadge(R.drawable.ic_vec_laptop)
+            row.id == "daytime" -> TaskBadge(R.drawable.ic_vec_game)
+            row.id == "workout" -> TaskBadge(R.drawable.ic_vec_dumbbell)
+            row.id == "udemy" -> TaskBadge(R.drawable.ic_vec_book)
+            row.id == "contest" -> TaskBadge(R.drawable.ic_vec_trophy)
+            row.id == "coding" || row.id.startsWith("code_") ->
+                TaskBadge(R.drawable.ic_vec_terminal)
+            row.id == "journal" -> TaskBadge(R.drawable.ic_vec_journal)
+            else -> TaskBadge(R.drawable.ic_vec_game)
         }
     }
 
@@ -292,6 +287,7 @@ class RoutineRowsFactory(
         views: RemoteViews,
         resourceId: Int,
         surface: Int,
+        outline: Int,
     )
     {
         views.setInt(R.id.row_root, "setBackgroundResource", resourceId)
@@ -302,10 +298,43 @@ class RoutineRowsFactory(
                 "setBackgroundTintList",
                 ColorStateList.valueOf(surface),
             )
+            views.setColorStateList(
+                R.id.row_border,
+                "setBackgroundTintList",
+                ColorStateList.valueOf(outline),
+            )
         }
         else
         {
             views.setInt(R.id.row_root, "setBackgroundColor", surface)
+        }
+    }
+
+    private fun setViewBackgroundTint(views: RemoteViews, viewId: Int, color: Int)
+    {
+        if (Build.VERSION.SDK_INT >= 31)
+        {
+            views.setColorStateList(
+                viewId,
+                "setBackgroundTintList",
+                ColorStateList.valueOf(color),
+            )
+        }
+        else
+        {
+            views.setInt(viewId, "setBackgroundColor", color)
+        }
+    }
+
+    private fun contrastColor(background: Int): Int
+    {
+        return if (ColorUtils.calculateLuminance(background) > 0.62)
+        {
+            Color.rgb(17, 24, 39)
+        }
+        else
+        {
+            Color.WHITE
         }
     }
 

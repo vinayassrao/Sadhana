@@ -10,6 +10,8 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.util.LruCache
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import java.util.Locale
 
 object WidgetIconRenderer
 {
@@ -27,18 +29,19 @@ object WidgetIconRenderer
     private data class CheckRingKey(
         val color: Int,
         val completed: Boolean,
+        val foreground: Int,
         val sizeDp: Int,
         val densityBits: Int,
     ) : BitmapKey()
 
-    private data class ProgressRingKey(
+    private data class WeekDashKey(
         val dayLabel: String,
         val done: Int,
         val total: Int,
         val selected: Boolean,
         val accent: Int,
+        val text: Int,
         val mutedText: Int,
-        val sizeDp: Int,
         val densityBits: Int,
     ) : BitmapKey()
 
@@ -52,8 +55,9 @@ object WidgetIconRenderer
 
     fun badgeBitmap(
         context: Context,
-        badgeColor: Int,
         iconRes: Int,
+        theme: WidgetTheme,
+        completed: Boolean,
         sizeDp: Int = 32,
         iconDp: Int = 16,
     ): Bitmap
@@ -61,9 +65,10 @@ object WidgetIconRenderer
         require(sizeDp > 0)
         require(iconDp > 0 && iconDp <= sizeDp)
         val density = context.resources.displayMetrics.density
+        val tintColor = if (completed) theme.accent else theme.text
         val key = IconKey(
             iconRes = iconRes,
-            color = badgeColor,
+            color = tintColor,
             sizeDp = sizeDp,
             iconDp = iconDp,
             densityBits = java.lang.Float.floatToIntBits(density),
@@ -73,7 +78,7 @@ object WidgetIconRenderer
         {
             createBadgeBitmap(
                 context.applicationContext,
-                badgeColor,
+                tintColor,
                 iconRes,
                 sizeDp,
                 iconDp,
@@ -116,6 +121,7 @@ object WidgetIconRenderer
         color: Int,
         completed: Boolean,
         sizeDp: Int = 24,
+        foreground: Int = Color.WHITE,
     ): Bitmap
     {
         require(sizeDp > 0)
@@ -123,47 +129,46 @@ object WidgetIconRenderer
         val key = CheckRingKey(
             color = color,
             completed = completed,
+            foreground = foreground,
             sizeDp = sizeDp,
             densityBits = java.lang.Float.floatToIntBits(density),
         )
         return cachedBitmap(key)
         {
-            createCheckRingBitmap(color, completed, sizeDp, density)
+            createCheckRingBitmap(color, completed, foreground, sizeDp, density)
         }
     }
 
-    fun progressRingBitmap(
+    fun weekDashBitmap(
         context: Context,
         dayLabel: String,
         done: Int,
         total: Int,
         selected: Boolean,
         theme: WidgetTheme,
-        sizeDp: Int = 28,
     ): Bitmap
     {
-        require(sizeDp > 0)
         val density = context.resources.displayMetrics.density
-        val key = ProgressRingKey(
+        val key = WeekDashKey(
             dayLabel = dayLabel,
             done = done,
             total = total,
             selected = selected,
             accent = theme.accent,
+            text = theme.text,
             mutedText = theme.mutedText,
-            sizeDp = sizeDp,
             densityBits = java.lang.Float.floatToIntBits(density),
         )
         return cachedBitmap(key)
         {
-            createProgressRingBitmap(
+            createWeekDashBitmap(
                 dayLabel,
                 done,
                 total,
                 selected,
                 theme.accent,
+                theme.text,
                 theme.mutedText,
-                sizeDp,
                 density,
             )
         }
@@ -187,6 +192,7 @@ object WidgetIconRenderer
     private fun createCheckRingBitmap(
         color: Int,
         completed: Boolean,
+        foreground: Int,
         sizeDp: Int,
         density: Float,
     ): Bitmap
@@ -205,7 +211,7 @@ object WidgetIconRenderer
             canvas.drawCircle(center, center, radius, paint)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 1.5f * density
-            paint.color = Color.WHITE
+            paint.color = foreground
             val check = Path()
             check.moveTo(size * 0.29f, size * 0.51f)
             check.lineTo(size * 0.44f, size * 0.66f)
@@ -222,55 +228,52 @@ object WidgetIconRenderer
         return bitmap
     }
 
-    private fun createProgressRingBitmap(
+    private fun createWeekDashBitmap(
         dayLabel: String,
         done: Int,
         total: Int,
         selected: Boolean,
         accent: Int,
+        text: Int,
         mutedText: Int,
-        sizeDp: Int,
         density: Float,
     ): Bitmap
     {
-        val size = (sizeDp * density).toInt().coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val width = (42f * density).toInt().coerceAtLeast(1)
+        val height = (36f * density).toInt().coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val stroke = 1.8f * density
-        val inset = stroke
-        val bounds = RectF(inset, inset, size - inset, size - inset)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = stroke
-        paint.color = Color.argb(
-            51,
-            Color.red(mutedText),
-            Color.green(mutedText),
-            Color.blue(mutedText),
-        )
-        canvas.drawArc(bounds, 0f, 360f, false, paint)
-        if (total > 0 && done > 0)
-        {
-            paint.color = accent
-            paint.strokeCap = Paint.Cap.ROUND
-            canvas.drawArc(bounds, -90f, 360f * done.toFloat() / total, false, paint)
-        }
         paint.style = Paint.Style.FILL
         paint.typeface = android.graphics.Typeface.create(
-            android.graphics.Typeface.DEFAULT,
+            "monospace",
             android.graphics.Typeface.BOLD,
         )
         paint.textAlign = Paint.Align.CENTER
-        paint.textSize = 10f * density
+        paint.textSize = 9f * density
         paint.color = if (selected) accent else mutedText
-        val baseline = size / 2f - (paint.ascent() + paint.descent()) / 2f
-        canvas.drawText(dayLabel, size / 2f, baseline, paint)
+        val baseline = 11f * density - (paint.ascent() + paint.descent()) / 2f
+        canvas.drawText(dayLabel.uppercase(Locale.ROOT), width / 2f, baseline, paint)
+        val barColor = when
+        {
+            selected -> accent
+            total > 0 && done.toFloat() / total >= 0.8f -> ColorUtils.setAlphaComponent(text, 140)
+            else -> ColorUtils.setAlphaComponent(mutedText, 31)
+        }
+        paint.color = barColor
+        val bar = RectF(
+            (width - 20f * density) / 2f,
+            26f * density,
+            (width + 20f * density) / 2f,
+            29f * density,
+        )
+        canvas.drawRoundRect(bar, 1.5f * density, 1.5f * density, paint)
         return bitmap
     }
 
     private fun createBadgeBitmap(
         context: Context,
-        badgeColor: Int,
+        tintColor: Int,
         iconRes: Int,
         sizeDp: Int,
         iconDp: Int,
@@ -280,19 +283,17 @@ object WidgetIconRenderer
         val sizePx = (sizeDp * density).toInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val center = sizePx / 2f
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.color = badgeColor
-        canvas.drawCircle(center, center, center, paint)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = density * 0.75f
-        paint.color = Color.argb(48, 255, 255, 255)
+        paint.strokeWidth = density * 1.5f
+        paint.color = tintColor
+        val center = sizePx / 2f
         canvas.drawCircle(center, center, center - paint.strokeWidth, paint)
         drawTintedDrawable(
             context,
             canvas,
             iconRes,
-            Color.WHITE,
+            tintColor,
             sizePx,
             (iconDp * density).toInt().coerceAtLeast(1),
         )

@@ -59,7 +59,7 @@ REQUIRED_ARSC_RESOURCES = [
     b"ic_vec_terminal",
     b"ic_vec_journal",
     b"ic_vec_game",
-    b"ic_vec_moon",
+    b"ic_vec_tulsi",
     b"ic_vec_palette",
 ]
 

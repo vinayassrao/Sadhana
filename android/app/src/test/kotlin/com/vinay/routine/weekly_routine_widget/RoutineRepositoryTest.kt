@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class RoutineRepositoryTest
 {
@@ -60,6 +61,33 @@ class RoutineRepositoryTest
         assertTrue(ids.contains("jog"))
         assertTrue(ids.contains("workout"))
         assertTrue(ids.contains("custom_reading"))
+    }
+
+    @Test
+    fun completedDayStreakCountsConsecutiveFullyDoneDays()
+    {
+        val today = "2026-03-03"
+        val yesterday = "2026-03-02"
+        val previous = "2026-03-01"
+        val plan = JSONArray()
+            .put(JSONObject().put("id", "task_a"))
+            .put(JSONObject().put("id", "task_b"))
+        val plans = JSONObject()
+            .put(today, plan)
+            .put(yesterday, plan)
+            .put(previous, plan)
+        val done = JSONObject()
+            .put(today, JSONArray().put("task_a").put("task_b"))
+            .put(yesterday, JSONArray().put("task_a").put("task_b"))
+            .put(previous, JSONArray().put("task_a"))
+        val store = InMemoryKeyValueStore()
+        store.writeString(SchemaKeys.KEY_PLAN, plans.toString())
+        store.writeString(SchemaKeys.KEY_DONE, done.toString())
+
+        assertEquals(
+            2,
+            RoutineRepository(store).completedDayStreak(LocalDate.parse(today)),
+        )
     }
 
     private fun planIds(plan: JSONArray): List<String>

@@ -1,5 +1,7 @@
 package com.vinay.routine.weekly_routine_widget
 
+import java.util.Locale
+
 data class WidgetRow(
     val kind: Int,
     val id: String,
@@ -9,6 +11,7 @@ data class WidgetRow(
     val checked: Boolean,
     val completed: Boolean,
     val sacred: Boolean,
+    val subtitle: String = "",
     val remindTime: String? = null,
     val remindOn: Boolean = false,
 )
@@ -73,6 +76,7 @@ object WidgetRowProjector
         val done = repo.doneSetFor(date)
         val expanded = repo.expandedSet()
         val dayReminders = repo.allReminders().optJSONObject(date)
+        val meta = repo.metaFor(date)
         val blocks = ArrayList<WidgetRowBlock>()
 
         for (i in 0 until plan.length())
@@ -109,6 +113,12 @@ object WidgetRowProjector
                                 checked = complete,
                                 completed = complete,
                                 sacred = sacred,
+                                subtitle = simpleSubtitle(
+                                    id,
+                                    item.optString("time"),
+                                    sacred,
+                                    meta.sankashti,
+                                ),
                                 remindTime = rem?.time,
                                 remindOn = rem?.enabled == true,
                             ),
@@ -145,6 +155,8 @@ object WidgetRowProjector
                     checked = isOpen,
                     completed = complete,
                     sacred = sacred,
+                    subtitle = "${item.optString("time").uppercase(Locale.ROOT)} · " +
+                        "$doneCount OF ${subs.length()}",
                     remindTime = rem?.time,
                     remindOn = rem?.enabled == true,
                 ),
@@ -174,6 +186,12 @@ object WidgetRowProjector
                         checked = subComplete,
                         completed = subComplete,
                         sacred = sacred,
+                        subtitle = simpleSubtitle(
+                            id,
+                            item.optString("time"),
+                            sacred,
+                            meta.sankashti,
+                        ),
                         remindTime = subRem?.time,
                         remindOn = subRem?.enabled == true,
                     )
@@ -203,6 +221,7 @@ object WidgetRowProjector
                             checked = false,
                             completed = false,
                             sacred = false,
+                            subtitle = "ADD TO LIST",
                         ),
                     )
                 }
@@ -215,6 +234,29 @@ object WidgetRowProjector
                 block -> block.rows
             },
         )
+    }
+
+    private fun simpleSubtitle(
+        id: String,
+        time: String,
+        sacred: Boolean,
+        sankashti: Boolean,
+    ): String
+    {
+        if (id == "temple")
+        {
+            return if (sankashti) "MUST DO · SANKASHTI" else "MUST DO"
+        }
+        val labels = ArrayList<String>(2)
+        if (time.isNotEmpty())
+        {
+            labels.add(time.uppercase(Locale.ROOT))
+        }
+        if (sacred)
+        {
+            labels.add("SACRED")
+        }
+        return labels.joinToString(" · ")
     }
 
     internal fun orderBlocks(

@@ -287,6 +287,58 @@ class RoutineRepository(private val store: KeyValueStore)
         return true
     }
 
+    fun completedDayStreak(endingOn: LocalDate): Int
+    {
+        var streak = 0
+        var day = endingOn
+        while (isDayComplete(day.toString()))
+        {
+            streak += 1
+            day = day.minusDays(1)
+        }
+        return streak
+    }
+
+    private fun isDayComplete(date: String): Boolean
+    {
+        val plan = planFor(date)
+        val done = doneSetFor(date)
+        var total = 0
+        for (index in 0 until plan.length())
+        {
+            val item = plan.optJSONObject(index) ?: continue
+            val subs = item.optJSONArray("subs")
+            if (subs == null)
+            {
+                val id = item.optString("id")
+                if (id.isNotEmpty())
+                {
+                    total += 1
+                    if (!done.contains(id))
+                    {
+                        return false
+                    }
+                }
+            }
+            else
+            {
+                for (subIndex in 0 until subs.length())
+                {
+                    val id = subs.optJSONObject(subIndex)?.optString("id").orEmpty()
+                    if (id.isNotEmpty())
+                    {
+                        total += 1
+                        if (!done.contains(id))
+                        {
+                            return false
+                        }
+                    }
+                }
+            }
+        }
+        return total > 0
+    }
+
     fun titleFor(date: String, id: String): String?
     {
         val plan = planFor(date)
