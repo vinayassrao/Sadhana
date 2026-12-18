@@ -43,6 +43,33 @@ class RoutineScheduleTest
         assertTrue(ids.contains("temple"))
     }
 
+    @Test
+    fun morningAndEveningSandhyavandhaneAppearEveryDayIncludingFasting()
+    {
+        val firstDay = LocalDate.of(2026, 2, 22)
+        for (offset in 0L..6L)
+        {
+            for (fasting in listOf(false, true))
+            {
+                val plan = RoutineSchedule.buildPlan(
+                    firstDay.plusDays(offset),
+                    DayMeta(fasting = fasting),
+                    JSONArray(),
+                )
+                val ids = itemIds(plan)
+                val morningIndex = ids.indexOf("sandhya_am")
+                val morningSlokasIndex = ids.indexOf("slokas_am")
+                val eveningIndex = ids.indexOf("sandhya_pm")
+                val eveningSlokasIndex = ids.indexOf("slokas_pm")
+
+                assertTrue(morningIndex >= 0)
+                assertEquals(morningIndex + 1, morningSlokasIndex)
+                assertTrue(eveningIndex >= 0)
+                assertEquals(eveningIndex + 1, eveningSlokasIndex)
+            }
+        }
+    }
+
     private fun itemIds(plan: JSONArray): List<String>
     {
         val ids = ArrayList<String>(plan.length())

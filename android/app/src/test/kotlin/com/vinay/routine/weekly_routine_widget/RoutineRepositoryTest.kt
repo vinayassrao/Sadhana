@@ -10,6 +10,25 @@ import org.junit.Test
 class RoutineRepositoryTest
 {
     @Test
+    fun cachedLegacySandhyavandhanePlanUpgradesToMorningAndEveningChecks()
+    {
+        val date = "2026-02-25"
+        val legacyPlan = JSONArray().put(JSONObject().put("id", "sandhya"))
+        val store = InMemoryKeyValueStore()
+        store.writeString(
+            SchemaKeys.KEY_PLAN,
+            JSONObject().put(date, legacyPlan).toString(),
+        )
+        val repository = RoutineRepository(store)
+
+        val ids = planIds(repository.planFor(date))
+
+        assertFalse(ids.contains("sandhya"))
+        assertTrue(ids.contains("sandhya_am"))
+        assertTrue(ids.contains("sandhya_pm"))
+    }
+
+    @Test
     fun modeChangesRebuildThePlanWithoutDroppingCustomEntries()
     {
         val date = "2026-02-25"

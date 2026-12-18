@@ -41,10 +41,10 @@ object RoutineSchedule
         val items = JSONArray()
         items.put(
             item(
-                id = "sandhya",
-                time = "Daily Must",
-                title = "Sandhyavandhane",
-                detail = "Daily spiritual practice",
+                id = "sandhya_am",
+                time = "Morning",
+                title = "Morning Sandhyavandhane",
+                detail = "Morning spiritual practice",
                 sacred = true,
             ),
         )
@@ -108,6 +108,15 @@ object RoutineSchedule
                 ),
             )
         }
+        items.put(
+            item(
+                id = "sandhya_pm",
+                time = "Evening",
+                title = "Evening Sandhyavandhane",
+                detail = "Evening spiritual practice",
+                sacred = true,
+            ),
+        )
         items.put(
             group(
                 id = "slokas_pm",

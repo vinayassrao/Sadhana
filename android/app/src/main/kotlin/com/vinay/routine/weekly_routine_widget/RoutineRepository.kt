@@ -78,6 +78,17 @@ class RoutineRepository(private val store: KeyValueStore)
         val cached = all.optJSONArray(date)
         if (cached != null)
         {
+            if (InputSanitizer.isValidDateKey(date) && hasLegacySandhyavandhane(cached))
+            {
+                val upgraded = RoutineSchedule.buildPlan(
+                    LocalDate.parse(date),
+                    metaFor(date),
+                    readObject(SchemaKeys.KEY_CUSTOM).optJSONArray(date),
+                )
+                all.put(date, upgraded)
+                store.writeString(SchemaKeys.KEY_PLAN, all.toString())
+                return upgraded
+            }
             return cached
         }
         if (!InputSanitizer.isValidDateKey(date))
@@ -92,6 +103,18 @@ class RoutineRepository(private val store: KeyValueStore)
         all.put(date, generated)
         store.writeString(SchemaKeys.KEY_PLAN, all.toString())
         return generated
+    }
+
+    private fun hasLegacySandhyavandhane(plan: JSONArray): Boolean
+    {
+        for (index in 0 until plan.length())
+        {
+            if (plan.optJSONObject(index)?.optString("id") == "sandhya")
+            {
+                return true
+            }
+        }
+        return false
     }
 
     fun metaFor(date: String): DayMeta

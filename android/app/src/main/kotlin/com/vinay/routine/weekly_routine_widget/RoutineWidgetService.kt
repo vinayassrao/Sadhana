@@ -216,7 +216,7 @@ class RoutineRowsFactory(
     {
         return when
         {
-            row.id == "sandhya" -> TaskBadge(
+            row.id == "sandhya" || row.id == "sandhya_am" || row.id == "sandhya_pm" -> TaskBadge(
                 R.drawable.ic_vec_lotus,
                 Color.rgb(235, 134, 125),
             )
