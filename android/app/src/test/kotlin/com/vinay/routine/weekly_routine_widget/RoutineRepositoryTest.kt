@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -88,6 +89,97 @@ class RoutineRepositoryTest
             2,
             RoutineRepository(store).completedDayStreak(LocalDate.parse(today)),
         )
+    }
+
+    @Test
+    fun removingCustomTaskClearsItsPlanStateSubtasksAndReminders()
+    {
+        val date = "2026-02-25"
+        val id = "c_example"
+        val subId = "c_example_sub"
+        val custom = JSONObject().put(
+            date,
+            JSONArray().put(
+                JSONObject()
+                    .put("id", id)
+                    .put("title", "Reading")
+                    .put("isList", true)
+                    .put("subs", JSONArray().put(JSONObject().put("id", subId))),
+            ),
+        )
+        val plan = JSONObject().put(
+            date,
+            JSONArray()
+                .put(JSONObject().put("id", "keep"))
+                .put(
+                    JSONObject()
+                        .put("id", id)
+                        .put("subs", JSONArray().put(JSONObject().put("id", subId))),
+                ),
+        )
+        val done = JSONObject().put(
+            date,
+            JSONArray().put("keep").put(id).put(subId),
+        )
+        val reminders = JSONObject().put(
+            date,
+            JSONObject()
+                .put(id, "08:00")
+                .put(subId, "09:00")
+                .put("keep", "10:00"),
+        )
+        val store = InMemoryKeyValueStore()
+        store.writeString(SchemaKeys.KEY_CUSTOM, custom.toString())
+        store.writeString(SchemaKeys.KEY_PLAN, plan.toString())
+        store.writeString(SchemaKeys.KEY_DONE, done.toString())
+        store.writeString(
+            SchemaKeys.KEY_EXPANDED,
+            JSONArray().put("$date|$id").put("$date|keep").toString(),
+        )
+        store.writeString(SchemaKeys.KEY_REMINDERS, reminders.toString())
+        val repository = RoutineRepository(store)
+
+        repository.removeCustom(date, id)
+
+        assertFalse(planIds(repository.planFor(date)).contains(id))
+        assertEquals(setOf("keep"), repository.doneSetFor(date))
+        assertEquals(setOf("$date|keep"), repository.expandedSet())
+        assertNull(repository.reminderFor(date, id))
+        assertNull(repository.reminderFor(date, subId))
+        assertEquals("10:00", repository.reminderFor(date, "keep")?.time)
+        assertEquals(1, repository.allReminders().optJSONObject(date)?.length() ?: 0)
+    }
+
+    @Test
+    fun templateChangesRebuildPlansWithoutDroppingSavedState()
+    {
+        val date = "2026-02-25"
+        val store = InMemoryKeyValueStore()
+        val templateStore = RoutineTemplateStore(store)
+        val template = templateStore.readTemplate()
+        val repository = RoutineRepository(store)
+        repository.planFor(date)
+        repository.toggleDone(date, "jog")
+        repository.setReminder(date, "jog", "08:00", true)
+        repository.addCustom(date, "Reading", false)
+        val customId = planIds(repository.planFor(date)).first(
+            {
+                id -> id.startsWith("c_")
+            },
+        )
+        val updatedTasks = template.tasks.filter(
+            {
+                task -> task.id != "jog"
+            },
+        )
+        templateStore.saveTemplate(template.copy(tasks = updatedTasks))
+
+        val refreshedIds = planIds(repository.planFor(date))
+
+        assertFalse(refreshedIds.contains("jog"))
+        assertTrue(refreshedIds.contains(customId))
+        assertTrue(repository.doneSetFor(date).contains("jog"))
+        assertEquals("08:00", repository.reminderFor(date, "jog")?.time)
     }
 
     private fun planIds(plan: JSONArray): List<String>

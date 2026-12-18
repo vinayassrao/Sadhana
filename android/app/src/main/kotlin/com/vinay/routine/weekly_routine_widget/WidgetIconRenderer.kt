@@ -14,6 +14,7 @@ import android.util.TypedValue
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.PathParser
 import java.util.Locale
 import kotlin.math.ceil
 
@@ -28,6 +29,14 @@ object WidgetIconRenderer
         val iconDp: Int,
         val densityBits: Int,
         val badge: Boolean,
+    ) : BitmapKey()
+
+    private data class SymbolBitmapKey(
+        val symbolKey: String,
+        val color: Int,
+        val sizeDp: Int,
+        val iconDp: Int,
+        val densityBits: Int,
     ) : BitmapKey()
 
     private data class CheckRingKey(
@@ -92,6 +101,40 @@ object WidgetIconRenderer
                 context.applicationContext,
                 tintColor,
                 iconRes,
+                sizeDp,
+                iconDp,
+                density,
+            )
+        }
+    }
+
+    fun symbolBadgeBitmap(
+        context: Context,
+        symbolKey: String,
+        theme: WidgetTheme,
+        completed: Boolean,
+        sizeDp: Int = 32,
+        iconDp: Int = 16,
+    ): Bitmap
+    {
+        require(sizeDp > 0)
+        require(iconDp > 0 && iconDp <= sizeDp)
+        val symbol = SymbolCatalog.byKey(symbolKey)
+            ?: return badgeBitmap(context, R.drawable.ic_vec_spark, theme, completed, sizeDp, iconDp)
+        val density = context.resources.displayMetrics.density
+        val tintColor = if (completed) theme.accent else theme.text
+        val key = SymbolBitmapKey(
+            symbolKey = symbol.key,
+            color = tintColor,
+            sizeDp = sizeDp,
+            iconDp = iconDp,
+            densityBits = java.lang.Float.floatToIntBits(density),
+        )
+        return cachedBitmap(key)
+        {
+            createSymbolBadgeBitmap(
+                symbol,
+                tintColor,
                 sizeDp,
                 iconDp,
                 density,
@@ -373,6 +416,40 @@ object WidgetIconRenderer
             sizePx,
             (iconDp * density).toInt().coerceAtLeast(1),
         )
+        return bitmap
+    }
+
+    private fun createSymbolBadgeBitmap(
+        symbol: RoutineSymbol,
+        tintColor: Int,
+        sizeDp: Int,
+        iconDp: Int,
+        density: Float,
+    ): Bitmap
+    {
+        val sizePx = (sizeDp * density).toInt().coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = density * 1.5f
+        paint.color = tintColor
+        val center = sizePx / 2f
+        canvas.drawCircle(center, center, center - paint.strokeWidth, paint)
+
+        val iconSizePx = (iconDp * density).toInt().coerceAtLeast(1)
+        canvas.save()
+        canvas.translate((sizePx - iconSizePx) / 2f, (sizePx - iconSizePx) / 2f)
+        canvas.scale(iconSizePx / 24f, iconSizePx / 24f)
+        paint.strokeWidth = 1.7f
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        for (pathData in symbol.paths)
+        {
+            val path = PathParser.createPathFromPathData(pathData) ?: continue
+            canvas.drawPath(path, paint)
+        }
+        canvas.restore()
         return bitmap
     }
 

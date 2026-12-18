@@ -276,8 +276,10 @@ class MainActivity : AppCompatActivity()
         val subtitle = mutedLabel("Customize your full-screen home widget", 11f)
         subtitle.maxLines = 2
         subtitle.ellipsize = TextUtils.TruncateAt.END
+        subtitle.setLineSpacing(dp(2).toFloat(), 1f)
         titleColumn.addView(title, matchWrap())
-        titleColumn.addView(subtitle, matchWrap(top = 2))
+        titleColumn.addView(subtitle, matchWrap(top = 4))
+        titleColumn.setPadding(0, 0, 0, dp(2))
         val titleColumnParams = LinearLayout.LayoutParams(
             0,
             ViewGroup.LayoutParams.WRAP_CONTENT,

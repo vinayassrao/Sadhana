@@ -14,6 +14,7 @@ data class WidgetRow(
     val subtitle: String = "",
     val remindTime: String? = null,
     val remindOn: Boolean = false,
+    val symbolKey: String = "",
 )
 
 object WidgetRowProjector
@@ -100,6 +101,21 @@ object WidgetRowProjector
                 {
                     continue
                 }
+                val fallbackSubtitle = simpleSubtitle(
+                    id,
+                    item.optString("time"),
+                    sacred,
+                    meta.sankashti,
+                )
+                val templateSubtitle = item.optString("subtitle")
+                val subtitle = if (id != "temple" && templateSubtitle.isNotEmpty())
+                {
+                    templateSubtitle
+                }
+                else
+                {
+                    fallbackSubtitle
+                }
                 blocks.add(
                     WidgetRowBlock(
                         completed = complete,
@@ -113,14 +129,10 @@ object WidgetRowProjector
                                 checked = complete,
                                 completed = complete,
                                 sacred = sacred,
-                                subtitle = simpleSubtitle(
-                                    id,
-                                    item.optString("time"),
-                                    sacred,
-                                    meta.sankashti,
-                                ),
+                                subtitle = subtitle,
                                 remindTime = rem?.time,
                                 remindOn = rem?.enabled == true,
+                                symbolKey = item.optString("symbolKey"),
                             ),
                         ),
                     ),
@@ -159,6 +171,7 @@ object WidgetRowProjector
                         "$doneCount OF ${subs.length()}",
                     remindTime = rem?.time,
                     remindOn = rem?.enabled == true,
+                    symbolKey = item.optString("symbolKey"),
                 ),
             )
 
@@ -177,6 +190,15 @@ object WidgetRowProjector
                     }
                     val subRem = ReminderCodec.parse(dayReminders?.optString(subId))
                     val subComplete = done.contains(subId)
+                    val groupSubtitle = item.optString("subtitle")
+                    val subSubtitle = if (groupSubtitle.isNotEmpty())
+                    {
+                        groupSubtitle
+                    }
+                    else
+                    {
+                        simpleSubtitle(id, item.optString("time"), sacred, meta.sankashti)
+                    }
                     val subRow = WidgetRow(
                         kind = ROW_SUB,
                         id = subId,
@@ -186,14 +208,10 @@ object WidgetRowProjector
                         checked = subComplete,
                         completed = subComplete,
                         sacred = sacred,
-                        subtitle = simpleSubtitle(
-                            id,
-                            item.optString("time"),
-                            sacred,
-                            meta.sankashti,
-                        ),
+                        subtitle = subSubtitle,
                         remindTime = subRem?.time,
                         remindOn = subRem?.enabled == true,
+                        symbolKey = item.optString("symbolKey"),
                     )
                     if (subComplete)
                     {
@@ -222,6 +240,7 @@ object WidgetRowProjector
                             completed = false,
                             sacred = false,
                             subtitle = "ADD TO LIST",
+                            symbolKey = "spark",
                         ),
                     )
                 }

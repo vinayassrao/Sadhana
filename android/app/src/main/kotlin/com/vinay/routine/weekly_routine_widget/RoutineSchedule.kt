@@ -28,139 +28,59 @@ object RoutineSchedule
         date: LocalDate,
         meta: DayMeta,
         customEntries: JSONArray?,
+        template: RoutineTemplate = RoutineTemplateStore.defaultTemplate(),
     ): JSONArray
     {
         val spec = specFor(date)
-        val needsTemple = spec.defaultTemple || meta.sankashti
-        val templeReason = when
-        {
-            spec.defaultTemple && meta.sankashti -> "${spec.name} & Sankashti"
-            meta.sankashti -> "Sankashti"
-            else -> spec.name
-        }
         val items = JSONArray()
-        items.put(
-            item(
-                id = "sandhya_am",
-                time = "Morning",
-                title = "Morning Sandhyavandhane",
-                detail = "Morning spiritual practice",
-                sacred = true,
-            ),
-        )
-        items.put(
-            group(
-                id = "slokas_am",
-                time = "Morning",
-                title = "Morning Slokas",
-                sacred = true,
-                subs = listOf(
-                    "aditya" to "Aditya Hridayam (3×)",
-                    "subrahmanya" to "Subrahmanya Mala Mantra Stotra",
-                    "ganapathi_am" to "Ganapathi Atharvashirsha",
-                ),
-            ),
-        )
-        if (!meta.fasting)
+        val enabledModes = LinkedHashSet<String>()
+        if (meta.fasting)
         {
-            items.put(item("jog", "Morning", "10km Jog", "Fixed morning run"))
+            enabledModes.add("fasting")
         }
-        items.put(
-            item(
-                "daytime",
-                "Daytime",
-                spec.daytimeTitle,
-                spec.daytimeDetail,
-            ),
-        )
-        if (spec.specialSloka != null)
+        if (meta.sankashti)
         {
-            items.put(
-                item(
-                    "special_sloka",
-                    "Special Sloka",
-                    spec.specialSloka,
-                    "${spec.name} Special Sloka",
-                    sacred = true,
-                ),
-            )
+            enabledModes.add("sankashti")
         }
-        if (needsTemple)
-        {
-            items.put(
-                item(
-                    "temple",
-                    "Must Do",
-                    "Temple Visit",
-                    "$templeReason — Must do",
-                    sacred = true,
-                ),
-            )
-        }
-        if (!meta.fasting)
-        {
-            items.put(
-                item(
-                    "workout",
-                    "Evening",
-                    "1.5 hr Workout — ${spec.workoutFocus}",
-                    spec.workoutDetail,
-                ),
-            )
-        }
-        items.put(
-            item(
-                id = "sandhya_pm",
-                time = "Evening",
-                title = "Evening Sandhyavandhane",
-                detail = "Evening spiritual practice",
-                sacred = true,
-            ),
-        )
-        items.put(
-            group(
-                id = "slokas_pm",
-                time = "Evening",
-                title = "Evening Slokas",
-                sacred = true,
-                subs = listOf(
-                    "ramaraksha" to "Rama Raksha Stotra",
-                    "ganapathi_pm" to "Ganapathi Atharvashirsha",
-                    "hanuman" to spec.eveningHanumanLabel,
-                ),
-            ),
-        )
-        items.put(item("udemy", "Night", "1 Udemy Section", spec.udemySuggestion))
         if (meta.contest)
         {
+            enabledModes.add("contest")
+        }
+        for (task in template.tasksFor(date.dayOfWeek.value, enabledModes))
+        {
+            val detail = if (task.id == "temple")
+            {
+                val reason = if (meta.sankashti && date.dayOfWeek.value in setOf(5, 6))
+                {
+                    "${spec.name} & Sankashti"
+                }
+                else if (meta.sankashti)
+                {
+                    "Sankashti"
+                }
+                else
+                {
+                    spec.name
+                }
+                "$reason — Must do"
+            }
+            else
+            {
+                task.detail
+            }
             items.put(
-                item(
-                    "contest",
-                    "Coding",
-                    "Coding Contest",
-                    "Rated contest & upsolving",
+                planItem(
+                    id = task.id,
+                    time = task.timeLabel,
+                    title = task.title,
+                    detail = detail,
+                    subtitle = task.subtitle,
+                    symbolKey = task.symbolKey,
+                    sacred = task.sacred,
+                    subs = task.subs,
                 ),
             )
         }
-        items.put(
-            group(
-                id = "coding",
-                time = "Coding",
-                title = "Coding Platforms",
-                subs = listOf(
-                    "CodeChef",
-                    "Codeforces",
-                    "LeetCode",
-                    "GFG",
-                    "Code360",
-                ).map(
-                    {
-                        platform -> "code_$platform" to platform
-                    },
-                ),
-            ),
-        )
-        items.put(item("journal", "Night", "Journal", "Daily reflection & log"))
         appendCustomEntries(items, customEntries)
         return items
     }
@@ -186,6 +106,8 @@ object RoutineSchedule
             custom.put("title", title)
             custom.put("sacred", false)
             custom.put("custom", true)
+            custom.put("subtitle", if (entry.optBoolean("isList")) "My List" else "My Task")
+            custom.put("symbolKey", "spark")
             if (entry.optBoolean("isList"))
             {
                 custom.put("subs", entry.optJSONArray("subs") ?: JSONArray())
@@ -194,42 +116,39 @@ object RoutineSchedule
         }
     }
 
-    private fun item(
+    private fun planItem(
         id: String,
         time: String,
         title: String,
         detail: String,
-        sacred: Boolean = false,
+        subtitle: String,
+        symbolKey: String,
+        sacred: Boolean,
+        subs: List<TemplateSubTask>,
     ): JSONObject
     {
         val value = JSONObject()
-        value.put("id", id)
-        value.put("time", time)
-        value.put("title", title)
-        value.put("detail", detail)
-        value.put("sacred", sacred)
-        value.put("custom", false)
-        return value
-    }
-
-    private fun group(
-        id: String,
-        time: String,
-        title: String,
-        subs: List<Pair<String, String>>,
-        sacred: Boolean = false,
-    ): JSONObject
-    {
-        val value = item(id, time, title, "", sacred)
-        val subArray = JSONArray()
-        for ((subId, subTitle) in subs)
+            .put("id", id)
+            .put("time", time)
+            .put("title", title)
+            .put("detail", detail)
+            .put("subtitle", subtitle)
+            .put("symbolKey", symbolKey)
+            .put("sacred", sacred)
+            .put("custom", false)
+        if (subs.isNotEmpty())
         {
-            val sub = JSONObject()
-            sub.put("id", subId)
-            sub.put("title", subTitle)
-            subArray.put(sub)
+            val subArray = JSONArray()
+            for (sub in subs)
+            {
+                subArray.put(
+                    JSONObject()
+                        .put("id", sub.id)
+                        .put("title", sub.title),
+                )
+            }
+            value.put("subs", subArray)
         }
-        value.put("subs", subArray)
         return value
     }
 

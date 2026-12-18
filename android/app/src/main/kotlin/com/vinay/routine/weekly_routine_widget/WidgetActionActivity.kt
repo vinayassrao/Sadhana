@@ -14,10 +14,12 @@ import android.text.InputFilter
 import android.text.InputType
 import android.view.ContextThemeWrapper
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TimePicker
+import android.widget.TextView
 import java.util.Calendar
 
 // Transparent trampoline so widget taps toggle or show dialogs over the home screen
@@ -131,6 +133,17 @@ class WidgetActionActivity : Activity()
             "remind" ->
             {
                 handleRemindTap(repo, date, id)
+            }
+            "delete_custom" ->
+            {
+                if (id != null && repo.isCustomTask(date, id))
+                {
+                    showDeleteCustomDialog(repo, date, id)
+                }
+                else
+                {
+                    closeQuietly()
+                }
             }
             else ->
             {
@@ -303,9 +316,38 @@ class WidgetActionActivity : Activity()
         input.requestFocus()
     }
 
+    private fun showDeleteCustomDialog(repo: RoutineRepository, date: String, id: String)
+    {
+        val title = repo.titleFor(date, id) ?: "task"
+        val dialog = AlertDialog.Builder(themedContext())
+            .setTitle("Remove $title?")
+            .setPositiveButton(
+                "Remove",
+                object : DialogInterface.OnClickListener
+                {
+                    override fun onClick(dialog: DialogInterface?, which: Int)
+                    {
+                        repo.removeCustom(date, id)
+                        RoutineWidgetProvider.refreshInteractive(this@WidgetActionActivity)
+                        RoutineWidgetProvider.rescheduleRemindersAsync(this@WidgetActionActivity)
+                    }
+                },
+            )
+            .setNegativeButton("Cancel", null)
+            .create()
+        attachCloseOnDismiss(dialog)
+        trackDialog(dialog)
+        dialog.show()
+    }
+
     private fun showRemindDialog(repo: RoutineRepository, date: String, id: String)
     {
         val existing = repo.reminderFor(date, id)
+        if (repo.isCustomTask(date, id))
+        {
+            showCustomReminderDialog(repo, date, id, existing)
+            return
+        }
         if (existing == null)
         {
             openTimePicker(repo, date, id, null)
@@ -365,6 +407,111 @@ class WidgetActionActivity : Activity()
         )
         trackDialog(dialog)
         dialog.show()
+    }
+
+    private fun showCustomReminderDialog(
+        repo: RoutineRepository,
+        date: String,
+        id: String,
+        existing: ReminderSpec?,
+    )
+    {
+        val ctx = themedContext()
+        val title = repo.titleFor(date, id) ?: "Reminder"
+        val content = LinearLayout(ctx)
+        content.orientation = LinearLayout.VERTICAL
+        content.setPadding(dp(20), dp(12), dp(20), dp(4))
+        val status = TextView(ctx)
+        status.text = if (existing == null)
+        {
+            "No reminder set"
+        }
+        else
+        {
+            "Alarm at ${existing.time} (${if (existing.enabled) "ON" else "OFF"})"
+        }
+        content.addView(
+            status,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+
+        var openingNext = false
+        var dialog: AlertDialog? = null
+        fun addAction(label: String, action: () -> Unit)
+        {
+            val button = Button(ctx)
+            button.text = label
+            button.setOnClickListener(
+                {
+                    action()
+                },
+            )
+            content.addView(
+                button,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
+
+        if (existing != null)
+        {
+            addAction(if (existing.enabled) "Turn Off" else "Turn On")
+            {
+                repo.setReminder(date, id, existing.time, !existing.enabled)
+                RoutineWidgetProvider.refreshInteractive(this)
+                RoutineWidgetProvider.rescheduleRemindersAsync(this)
+                dialog?.dismiss()
+            }
+        }
+        addAction(if (existing == null) "Set Reminder" else "Change Time")
+        {
+            openingNext = true
+            dialog?.dismiss()
+            openTimePicker(repo, date, id, existing?.time)
+        }
+        if (existing != null)
+        {
+            addAction("Remove Reminder")
+            {
+                repo.setReminder(date, id, null, false)
+                RoutineWidgetProvider.refreshInteractive(this)
+                RoutineWidgetProvider.rescheduleRemindersAsync(this)
+                dialog?.dismiss()
+            }
+        }
+
+        val builtDialog = AlertDialog.Builder(ctx)
+            .setTitle(title)
+            .setView(content)
+            .setNeutralButton(
+                "Remove Task",
+                object : DialogInterface.OnClickListener
+                {
+                    override fun onClick(dialogInterface: DialogInterface?, which: Int)
+                    {
+                        openingNext = true
+                        showDeleteCustomDialog(repo, date, id)
+                    }
+                },
+            )
+            .setNegativeButton("Cancel", null)
+            .create()
+        dialog = builtDialog
+        builtDialog.setOnDismissListener(
+            {
+                if (!openingNext)
+                {
+                    closeQuietly()
+                }
+            },
+        )
+        trackDialog(builtDialog)
+        builtDialog.show()
     }
 
     private fun openTimePicker(

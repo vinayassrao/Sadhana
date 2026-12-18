@@ -70,6 +70,47 @@ class RoutineScheduleTest
         }
     }
 
+    @Test
+    fun templateTasksAreProjectedWithSymbolsSubtasksAndUppercaseSubtitles()
+    {
+        val template = RoutineTemplate(
+            modes = listOf(ModeDefinition("contest", "Contest", "trophy")),
+            tasks = listOf(
+                TemplateTask(
+                    id = "custom_plan",
+                    title = "Custom Plan",
+                    subtitle = "lowercase subtitle",
+                    timeLabel = "Morning",
+                    symbolKey = "lotus",
+                    daysOfWeek = setOf(3),
+                    modeRule = TaskModeRule.ONLY_WHEN_ON,
+                    modeId = "contest",
+                    subs = listOf(TemplateSubTask("sub_a", "Subtask A")),
+                ),
+            ),
+        )
+
+        val hiddenPlan = RoutineSchedule.buildPlan(
+            LocalDate.of(2026, 2, 25),
+            DayMeta(),
+            JSONArray(),
+            template,
+        )
+        val visiblePlan = RoutineSchedule.buildPlan(
+            LocalDate.of(2026, 2, 25),
+            DayMeta(contest = true),
+            JSONArray(),
+            template,
+        )
+        val item = visiblePlan.optJSONObject(0)
+
+        assertEquals(0, hiddenPlan.length())
+        assertEquals("custom_plan", item?.optString("id"))
+        assertEquals("lotus", item?.optString("symbolKey"))
+        assertEquals("LOWERCASE SUBTITLE", item?.optString("subtitle"))
+        assertEquals("sub_a", item?.optJSONArray("subs")?.optJSONObject(0)?.optString("id"))
+    }
+
     private fun itemIds(plan: JSONArray): List<String>
     {
         val ids = ArrayList<String>(plan.length())

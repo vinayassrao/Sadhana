@@ -99,10 +99,22 @@ class RoutineRowsFactory(
                 ColorUtils.setAlphaComponent(theme.mutedText, 58)
             },
         )
-        views.setImageViewBitmap(
-            R.id.row_badge,
-            WidgetIconRenderer.badgeBitmap(context, badge.icon, theme, row.completed),
+        val badgeBitmap = if (row.kind != WidgetRowProjector.ROW_ADD_SUB &&
+            row.symbolKey.isNotEmpty()
         )
+        {
+            WidgetIconRenderer.symbolBadgeBitmap(
+                context,
+                row.symbolKey,
+                theme,
+                row.completed,
+            )
+        }
+        else
+        {
+            WidgetIconRenderer.badgeBitmap(context, badge.icon, theme, row.completed)
+        }
+        views.setImageViewBitmap(R.id.row_badge, badgeBitmap)
         views.setTextViewText(R.id.row_title, row.title)
         views.setTextViewText(R.id.row_tag, row.tag)
         views.setTextViewText(R.id.row_subtitle, row.subtitle)
@@ -181,7 +193,19 @@ class RoutineRowsFactory(
             if (row.kind == WidgetRowProjector.ROW_GROUP) "group_done" else "task",
         )
         views.setOnClickFillInIntent(R.id.row_check, doneFill)
-        views.setOnClickFillInIntent(R.id.row_badge_root, doneFill)
+        val badgeFill = if (row.id.startsWith("c_") && row.kind != WidgetRowProjector.ROW_SUB)
+        {
+            val customIntent = Intent()
+            customIntent.putExtra("id", row.id)
+            customIntent.putExtra("date", row.date)
+            customIntent.putExtra("kind", "delete_custom")
+            customIntent
+        }
+        else
+        {
+            doneFill
+        }
+        views.setOnClickFillInIntent(R.id.row_badge_root, badgeFill)
 
         val bellRes = if (row.remindTime != null && row.remindOn)
         {

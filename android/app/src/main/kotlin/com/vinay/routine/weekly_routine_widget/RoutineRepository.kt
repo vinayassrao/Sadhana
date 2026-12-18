@@ -76,32 +76,39 @@ class RoutineRepository(private val store: KeyValueStore)
     {
         val all = readObject(SchemaKeys.KEY_PLAN)
         val cached = all.optJSONArray(date)
-        if (cached != null)
+        val template = RoutineTemplateStore(store).readTemplate()
+        val templateVersion = template.hashCode().toString()
+        val versions = readObject(KEY_PLAN_TEMPLATE_SIGNATURES)
+        val cachedVersion = versions.optString(date)
+        if (cached != null && !hasLegacySandhyavandhane(cached) &&
+            cachedVersion == templateVersion
+        )
         {
-            if (InputSanitizer.isValidDateKey(date) && hasLegacySandhyavandhane(cached))
-            {
-                val upgraded = RoutineSchedule.buildPlan(
-                    LocalDate.parse(date),
-                    metaFor(date),
-                    readObject(SchemaKeys.KEY_CUSTOM).optJSONArray(date),
-                )
-                all.put(date, upgraded)
-                store.writeString(SchemaKeys.KEY_PLAN, all.toString())
-                return upgraded
-            }
+            return cached
+        }
+        if (cached != null && cachedVersion.isEmpty() &&
+            !hasLegacySandhyavandhane(cached) && !hasTemplateManagedItems(cached)
+        )
+        {
+            versions.put(date, templateVersion)
+            store.writeString(KEY_PLAN_TEMPLATE_SIGNATURES, versions.toString())
             return cached
         }
         if (!InputSanitizer.isValidDateKey(date))
         {
-            return JSONArray()
+            return cached ?: JSONArray()
         }
+
         val generated = RoutineSchedule.buildPlan(
             LocalDate.parse(date),
             metaFor(date),
             readObject(SchemaKeys.KEY_CUSTOM).optJSONArray(date),
+            template,
         )
         all.put(date, generated)
         store.writeString(SchemaKeys.KEY_PLAN, all.toString())
+        versions.put(date, templateVersion)
+        store.writeString(KEY_PLAN_TEMPLATE_SIGNATURES, versions.toString())
         return generated
     }
 
@@ -110,6 +117,34 @@ class RoutineRepository(private val store: KeyValueStore)
         for (index in 0 until plan.length())
         {
             if (plan.optJSONObject(index)?.optString("id") == "sandhya")
+            {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun hasTemplateManagedItems(plan: JSONArray): Boolean
+    {
+        val ids = setOf(
+            "sandhya",
+            "sandhya_am",
+            "sandhya_pm",
+            "slokas_am",
+            "slokas_pm",
+            "jog",
+            "daytime",
+            "special_sloka",
+            "temple",
+            "workout",
+            "udemy",
+            "contest",
+            "coding",
+            "journal",
+        )
+        for (index in 0 until plan.length())
+        {
+            if (plan.optJSONObject(index)?.optString("id")?.let(ids::contains) == true)
             {
                 return true
             }
@@ -156,6 +191,7 @@ class RoutineRepository(private val store: KeyValueStore)
 
     private fun rebuildPlan(date: String)
     {
+        val template = RoutineTemplateStore(store).readTemplate()
         val all = readObject(SchemaKeys.KEY_PLAN)
         all.put(
             date,
@@ -163,9 +199,13 @@ class RoutineRepository(private val store: KeyValueStore)
                 LocalDate.parse(date),
                 metaFor(date),
                 readObject(SchemaKeys.KEY_CUSTOM).optJSONArray(date),
+                template,
             ),
         )
         store.writeString(SchemaKeys.KEY_PLAN, all.toString())
+        val versions = readObject(KEY_PLAN_TEMPLATE_SIGNATURES)
+        versions.put(date, template.hashCode().toString())
+        store.writeString(KEY_PLAN_TEMPLATE_SIGNATURES, versions.toString())
     }
 
     fun toggleGroupDone(date: String, id: String)
@@ -364,6 +404,24 @@ class RoutineRepository(private val store: KeyValueStore)
         return null
     }
 
+    fun isCustomTask(date: String, id: String): Boolean
+    {
+        if (!id.startsWith("c_"))
+        {
+            return false
+        }
+        val plan = planFor(date)
+        for (index in 0 until plan.length())
+        {
+            val item = plan.optJSONObject(index) ?: continue
+            if (item.optString("id") == id)
+            {
+                return item.optBoolean("custom")
+            }
+        }
+        return false
+    }
+
     fun toggleDone(date: String, id: String)
     {
         if (!InputSanitizer.isValidDateKey(date) || id.isEmpty())
@@ -501,6 +559,120 @@ class RoutineRepository(private val store: KeyValueStore)
         }
     }
 
+    fun removeCustom(date: String, id: String)
+    {
+        if (!InputSanitizer.isValidDateKey(date) || !id.startsWith("c_"))
+        {
+            return
+        }
+
+        val removedIds = LinkedHashSet<String>()
+        removedIds.add(id)
+        val customAll = readObject(SchemaKeys.KEY_CUSTOM)
+        val customEntries = customAll.optJSONArray(date) ?: JSONArray()
+        val updatedCustom = JSONArray()
+        for (index in 0 until customEntries.length())
+        {
+            val entry = customEntries.optJSONObject(index) ?: continue
+            if (entry.optString("id") == id)
+            {
+                addSubIds(removedIds, entry.optJSONArray("subs"))
+            }
+            else
+            {
+                updatedCustom.put(entry)
+            }
+        }
+        if (updatedCustom.length() == 0)
+        {
+            customAll.remove(date)
+        }
+        else
+        {
+            customAll.put(date, updatedCustom)
+        }
+        store.writeString(SchemaKeys.KEY_CUSTOM, customAll.toString())
+
+        val planAll = readObject(SchemaKeys.KEY_PLAN)
+        val planEntries = planAll.optJSONArray(date) ?: JSONArray()
+        val updatedPlan = JSONArray()
+        for (index in 0 until planEntries.length())
+        {
+            val entry = planEntries.optJSONObject(index) ?: continue
+            if (entry.optString("id") == id)
+            {
+                addSubIds(removedIds, entry.optJSONArray("subs"))
+            }
+            else
+            {
+                updatedPlan.put(entry)
+            }
+        }
+        if (updatedPlan.length() == 0)
+        {
+            planAll.remove(date)
+        }
+        else
+        {
+            planAll.put(date, updatedPlan)
+        }
+        store.writeString(SchemaKeys.KEY_PLAN, planAll.toString())
+
+        val doneAll = readObject(SchemaKeys.KEY_DONE)
+        val doneSet = extractDoneSet(doneAll, date)
+        doneSet.removeAll(removedIds)
+        if (doneSet.isEmpty())
+        {
+            doneAll.remove(date)
+        }
+        else
+        {
+            doneAll.put(date, JSONArray(doneSet.toList()))
+        }
+        store.writeString(SchemaKeys.KEY_DONE, doneAll.toString())
+
+        val expanded = expandedSet()
+        expanded.removeAll(
+            expanded.filter(
+                {
+                    key -> key == "$date|$id" || key.startsWith("$date|${id}_")
+                },
+            ).toSet(),
+        )
+        store.writeString(SchemaKeys.KEY_EXPANDED, JSONArray(expanded.toList()).toString())
+
+        val remindersAll = allReminders()
+        val dayReminders = remindersAll.optJSONObject(date)
+        if (dayReminders != null)
+        {
+            for (removedId in removedIds)
+            {
+                dayReminders.remove(removedId)
+            }
+            if (dayReminders.length() == 0)
+            {
+                remindersAll.remove(date)
+            }
+            store.writeString(SchemaKeys.KEY_REMINDERS, remindersAll.toString())
+        }
+    }
+
+    private fun addSubIds(ids: MutableSet<String>, subs: JSONArray?)
+    {
+        if (subs == null)
+        {
+            return
+        }
+        for (index in 0 until subs.length())
+        {
+            val subId = subs.optJSONObject(index)?.optString("id").orEmpty()
+            if (subId.isNotEmpty())
+            {
+                ids.add(subId)
+            }
+        }
+    }
+
     private fun appendSubToEntries(
         entries: JSONArray,
         parentId: String,
@@ -531,6 +703,8 @@ class RoutineRepository(private val store: KeyValueStore)
 
     companion object
     {
+        private const val KEY_PLAN_TEMPLATE_SIGNATURES = "plan_template_signatures_v1"
+
         fun create(context: Context): RoutineRepository
         {
             return RoutineRepository(
