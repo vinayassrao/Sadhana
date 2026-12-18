@@ -172,12 +172,9 @@ class RoutineWidgetProvider : AppWidgetProvider()
             val component = ComponentName(context, RoutineWidgetProvider::class.java)
             val ids = manager.getAppWidgetIds(component)
             val repo = RoutineRepository.create(context)
-            val store = SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
             for (id in ids)
             {
-                val views = RemoteViews(context.packageName, R.layout.widget_routine)
-                applyInteractiveState(context, views, repo, store, false)
-                manager.partiallyUpdateAppWidget(id, views)
+                updateOne(context, manager, repo, id)
             }
             notifyListChanged(manager, ids)
         }
@@ -216,7 +213,6 @@ class RoutineWidgetProvider : AppWidgetProvider()
             views: RemoteViews,
             repo: RoutineRepository,
             store: KeyValueStore,
-            bindModeActions: Boolean,
         ): InteractiveWidgetState
         {
             val selected = selectedDateForCurrentWeek(store)
@@ -289,7 +285,6 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 R.id.widget_mode_fasting_label,
                 R.id.widget_mode_fasting_icon,
                 R.drawable.ic_vec_tulsi,
-                bindModeActions,
             )
             setModePill(
                 context,
@@ -301,7 +296,6 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 R.id.widget_mode_sankashti_label,
                 R.id.widget_mode_sankashti_icon,
                 R.drawable.ic_vec_temple,
-                bindModeActions,
             )
             setModePill(
                 context,
@@ -313,7 +307,6 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 R.id.widget_mode_contest_label,
                 R.id.widget_mode_contest_icon,
                 R.drawable.ic_vec_trophy,
-                bindModeActions,
             )
             return InteractiveWidgetState(
                 theme,
@@ -330,7 +323,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
         {
             val views = RemoteViews(context.packageName, R.layout.widget_routine)
             val store = SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
-            val state = applyInteractiveState(context, views, repo, store, true)
+            val state = applyInteractiveState(context, views, repo, store)
             val theme = state.theme
             val weekDays = state.weekDays
             val motivationSlide = try
@@ -504,7 +497,6 @@ class RoutineWidgetProvider : AppWidgetProvider()
             labelId: Int,
             iconId: Int,
             iconRes: Int,
-            bindAction: Boolean,
         )
         {
             val background = if (enabled)
@@ -531,20 +523,17 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 if (enabled) R.drawable.widget_filter_pill else R.drawable.widget_mode_outline,
             )
             setPillBackground(views, pillId, background)
-            if (bindAction)
-            {
-                val intent = Intent(context, RoutineWidgetProvider::class.java)
-                intent.action = SchemaKeys.ACTION_TOGGLE_MODE
-                intent.putExtra("mode", mode)
-                intent.data = Uri.parse("sadhana://widget/mode/$mode")
-                val pending = PendingIntent.getBroadcast(
-                    context,
-                    mode.hashCode(),
-                    intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
-                views.setOnClickPendingIntent(pillId, pending)
-            }
+            val intent = Intent(context, RoutineWidgetProvider::class.java)
+            intent.action = SchemaKeys.ACTION_TOGGLE_MODE
+            intent.putExtra("mode", mode)
+            intent.data = Uri.parse("sadhana://widget/mode/$mode")
+            val pending = PendingIntent.getBroadcast(
+                context,
+                mode.hashCode(),
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            views.setOnClickPendingIntent(pillId, pending)
         }
 
         private fun setPillBackground(views: RemoteViews, viewId: Int, color: Int)
