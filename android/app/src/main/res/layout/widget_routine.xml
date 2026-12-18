@@ -25,7 +25,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="10dp">
+        android:padding="14dp">
 
         <LinearLayout
             android:id="@+id/widget_header"
@@ -65,15 +65,16 @@
             android:layout_width="match_parent"
             android:layout_height="3dp"
             android:layout_marginStart="2dp"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="8dp"
             android:layout_marginEnd="2dp"
-            android:layout_marginBottom="4dp"
+            android:layout_marginBottom="10dp"
             android:progressDrawable="@drawable/widget_progress_bar" />
 
         <LinearLayout
             android:id="@+id/widget_week"
             android:layout_width="match_parent"
             android:layout_height="34dp"
+            android:layout_marginBottom="10dp"
             android:gravity="center"
             android:orientation="horizontal">
 
@@ -131,9 +132,9 @@
         <LinearLayout
             android:id="@+id/widget_modes"
             android:layout_width="match_parent"
-            android:layout_height="30dp"
+            android:layout_height="34dp"
             android:layout_marginTop="2dp"
-            android:layout_marginBottom="3dp"
+            android:layout_marginBottom="10dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -156,7 +157,7 @@
                 android:id="@+id/widget_mode_sankashti"
                 style="@style/WidgetModePill"
                 android:layout_width="0dp"
-                android:layout_marginStart="5dp"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1">
                 <ImageView
                     android:id="@+id/widget_mode_sankashti_icon"
@@ -172,7 +173,7 @@
                 android:id="@+id/widget_mode_contest"
                 style="@style/WidgetModePill"
                 android:layout_width="0dp"
-                android:layout_marginStart="5dp"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1">
                 <ImageView
                     android:id="@+id/widget_mode_contest_icon"
@@ -188,8 +189,8 @@
         <LinearLayout
             android:id="@+id/widget_filters"
             android:layout_width="match_parent"
-            android:layout_height="28dp"
-            android:layout_marginBottom="3dp"
+            android:layout_height="32dp"
+            android:layout_marginBottom="12dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="3dp">
@@ -212,7 +213,7 @@
                 android:id="@+id/widget_filter_all"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="8dp"
                 android:background="@drawable/widget_filter_pill"
                 android:paddingStart="10dp"
                 android:paddingTop="4dp"
@@ -258,7 +259,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:divider="@android:color/transparent"
-                android:dividerHeight="4dp"
+                android:dividerHeight="8dp"
                 android:scrollbars="none" />
 
             <TextView

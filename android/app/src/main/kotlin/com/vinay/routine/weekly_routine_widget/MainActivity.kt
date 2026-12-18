@@ -227,7 +227,7 @@ class MainActivity : AppCompatActivity()
             preview,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(390),
+                dp(460),
             ).applyMargin(top = 12),
         )
         content.addView(card, matchWrap(top = 16))

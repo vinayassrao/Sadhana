@@ -12,6 +12,7 @@ import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
+import androidx.core.graphics.ColorUtils
 
 private data class TaskBadge(
     val icon: Int,
@@ -75,10 +76,27 @@ class RoutineRowsFactory(
         {
             badgeFor(row)
         }
+        val rowColor = if (row.completed)
+        {
+            val blendAmount = if (theme.palette.isDark) 0.34f else 0.24f
+            ColorUtils.blendARGB(theme.surface, badge.color, blendAmount)
+        }
+        else
+        {
+            theme.surface
+        }
+        val rowBackgroundColor = if (row.completed && theme.usesGalleryPhoto)
+        {
+            ColorUtils.setAlphaComponent(rowColor, 240)
+        }
+        else
+        {
+            rowColor
+        }
         applyRowBackground(
             views,
             if (row.completed) R.drawable.widget_row_bg_done else R.drawable.widget_row_bg,
-            theme.surface,
+            rowBackgroundColor,
         )
         views.setImageViewBitmap(
             R.id.row_badge,
@@ -86,16 +104,12 @@ class RoutineRowsFactory(
         )
         views.setTextViewText(R.id.row_title, row.title)
         views.setTextViewText(R.id.row_tag, row.tag)
-        views.setTextColor(
-            R.id.row_title,
-            if (row.completed) theme.mutedText else theme.text,
-        )
+        views.setTextColor(R.id.row_title, theme.text)
         views.setTextColor(R.id.row_tag, theme.mutedText)
         views.setInt(
             R.id.row_title,
             "setPaintFlags",
-            if (row.completed) Paint.STRIKE_THRU_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
-            else Paint.ANTI_ALIAS_FLAG,
+            Paint.ANTI_ALIAS_FLAG,
         )
         views.setViewVisibility(R.id.row_check, View.VISIBLE)
         views.setImageViewBitmap(
@@ -110,7 +124,7 @@ class RoutineRowsFactory(
         if (row.kind == WidgetRowProjector.ROW_ADD_SUB)
         {
             views.setTextColor(R.id.row_title, theme.accent)
-            views.setViewPadding(R.id.row_root, dp(24), dp(2), dp(6), dp(2))
+            views.setViewPadding(R.id.row_root, dp(24), dp(8), dp(8), dp(8))
             views.setViewVisibility(R.id.row_check, View.GONE)
             views.setViewVisibility(R.id.row_reminder, View.GONE)
             views.setViewVisibility(R.id.row_expand, View.GONE)
@@ -135,11 +149,11 @@ class RoutineRowsFactory(
         }
         if (row.kind == WidgetRowProjector.ROW_SUB)
         {
-            views.setViewPadding(R.id.row_root, dp(20), dp(2), dp(6), dp(2))
+            views.setViewPadding(R.id.row_root, dp(24), dp(8), dp(8), dp(8))
         }
         else
         {
-            views.setViewPadding(R.id.row_root, dp(4), dp(2), dp(6), dp(2))
+            views.setViewPadding(R.id.row_root, dp(10), dp(8), dp(8), dp(8))
         }
 
         val mainFill = Intent()
