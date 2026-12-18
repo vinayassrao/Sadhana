@@ -5,9 +5,24 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.util.LruCache
 
 object WidgetPhotoRenderer
 {
+    private data class PhotoKey(
+        val path: String,
+        val blurRadius: Int,
+        val scrimOpacityBits: Int,
+    )
+
+    private val cache = object : LruCache<PhotoKey, Bitmap>(12 * 1024 * 1024)
+    {
+        override fun sizeOf(key: PhotoKey, value: Bitmap): Int
+        {
+            return value.byteCount
+        }
+    }
+
     fun renderBackdrop(color: Int): Bitmap
     {
         val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
@@ -18,6 +33,26 @@ object WidgetPhotoRenderer
     fun render(theme: WidgetTheme): Bitmap?
     {
         val path = theme.widgetPhotoPath ?: return null
+        val key = PhotoKey(
+            path = path,
+            blurRadius = theme.blurRadius,
+            scrimOpacityBits = java.lang.Float.floatToIntBits(theme.scrimOpacity),
+        )
+        synchronized(cache)
+        {
+            val cached = cache.get(key)
+            if (cached != null)
+            {
+                return cached
+            }
+            val rendered = renderUncached(path, theme) ?: return null
+            cache.put(key, rendered)
+            return rendered
+        }
+    }
+
+    private fun renderUncached(path: String, theme: WidgetTheme): Bitmap?
+    {
         val source = BitmapFactory.decodeFile(path) ?: return null
         val pixels = IntArray(source.width * source.height)
         val scratch = IntArray(pixels.size)

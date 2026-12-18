@@ -3,11 +3,8 @@ package com.vinay.routine.weekly_routine_widget
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
@@ -32,6 +29,7 @@ class RoutineRowsFactory(
 ) : RemoteViewsService.RemoteViewsFactory
 {
     private var rows: List<WidgetRow> = emptyList()
+    private var theme: WidgetTheme = WidgetTheme.initial()
 
     override fun onCreate()
     {
@@ -47,6 +45,7 @@ class RoutineRowsFactory(
             InputSanitizer.todayKey()
         }
         val showAll = store.readString(SchemaKeys.KEY_WIDGET_SHOW_ALL).toBoolean()
+        theme = WidgetTheme.read(store.readString(SchemaKeys.KEY_THEME))
         rows = WidgetRowProjector.rows(repo, date, showAll)
     }
 
@@ -67,7 +66,6 @@ class RoutineRowsFactory(
             return views
         }
         val row = rows[position]
-        val theme = readTheme()
         val badge = if (row.kind == WidgetRowProjector.ROW_ADD_SUB)
         {
             TaskBadge(R.drawable.ic_add, Color.rgb(94, 132, 171))
@@ -114,7 +112,7 @@ class RoutineRowsFactory(
         views.setViewVisibility(R.id.row_check, View.VISIBLE)
         views.setImageViewBitmap(
             R.id.row_check,
-            checkRingBitmap(badge.color, row.completed),
+            WidgetIconRenderer.checkRingBitmap(context, badge.color, row.completed),
         )
         views.setViewVisibility(R.id.row_expand, View.GONE)
         views.setViewVisibility(R.id.row_reminder, View.VISIBLE)
@@ -273,51 +271,21 @@ class RoutineRowsFactory(
         }
     }
 
-    private fun checkRingBitmap(color: Int, complete: Boolean): Bitmap
-    {
-        val density = context.resources.displayMetrics.density
-        val size = (24 * density).toInt().coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val center = size / 2f
-        val stroke = 2f * density
-        val radius = center - stroke
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        if (complete)
-        {
-            paint.style = Paint.Style.FILL
-            paint.color = color
-            canvas.drawCircle(center, center, radius, paint)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 1.5f * density
-            paint.color = Color.WHITE
-            val check = Path()
-            check.moveTo(size * 0.29f, size * 0.51f)
-            check.lineTo(size * 0.44f, size * 0.66f)
-            check.lineTo(size * 0.73f, size * 0.35f)
-            canvas.drawPath(check, paint)
-        }
-        else
-        {
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = stroke
-            paint.color = color
-            canvas.drawCircle(center, center, radius, paint)
-        }
-        return bitmap
-    }
-
     private fun dp(value: Int): Int
     {
         return (value * context.resources.displayMetrics.density).toInt()
     }
 
-    private fun readTheme(): WidgetTheme
+    private fun stableId(row: WidgetRow): Long
     {
-        return WidgetTheme.read(
-            SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
-                .readString(SchemaKeys.KEY_THEME),
-        )
+        val key = "${row.kind}|${row.date}|${row.id}"
+        var hash = -3750763034362895579L
+        for (character in key)
+        {
+            hash = hash xor character.code.toLong()
+            hash *= 1099511628211L
+        }
+        return hash
     }
 
     private fun applyRowBackground(
@@ -353,12 +321,13 @@ class RoutineRowsFactory(
 
     override fun getItemId(position: Int): Long
     {
-        return position.toLong()
+        val row = rows.getOrNull(position) ?: return position.toLong()
+        return stableId(row)
     }
 
     override fun hasStableIds(): Boolean
     {
-        return false
+        return true
     }
 
     companion object

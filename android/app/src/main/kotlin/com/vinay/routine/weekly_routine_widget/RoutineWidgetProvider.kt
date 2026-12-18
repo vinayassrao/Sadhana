@@ -6,12 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.Typeface
 import android.net.Uri
 import android.widget.RemoteViews
 import androidx.core.graphics.ColorUtils
@@ -67,8 +62,8 @@ class RoutineWidgetProvider : AppWidgetProvider()
                     mode != null && RoutineRepository.create(context).toggleMode(date, mode) != null
                 )
                 {
-                    ReminderScheduler.rescheduleAll(context)
                     refreshAll(context)
+                    ReminderScheduler.rescheduleAll(context)
                 }
             }
             SchemaKeys.ACTION_WIDGET_ROW ->
@@ -109,14 +104,14 @@ class RoutineWidgetProvider : AppWidgetProvider()
             "task" ->
             {
                 repo.toggleDone(date, id)
-                ReminderScheduler.rescheduleAll(context)
                 refreshAll(context)
+                ReminderScheduler.rescheduleAll(context)
             }
             "group_done" ->
             {
                 repo.toggleGroupDone(date, id)
-                ReminderScheduler.rescheduleAll(context)
                 refreshAll(context)
+                ReminderScheduler.rescheduleAll(context)
             }
             "group" ->
             {
@@ -180,7 +175,14 @@ class RoutineWidgetProvider : AppWidgetProvider()
             store.writeString(SchemaKeys.KEY_WIDGET_DATE, selectedKey)
             val showAll = store.readString(SchemaKeys.KEY_WIDGET_SHOW_ALL).toBoolean()
             val theme = WidgetTheme.read(store.readString(SchemaKeys.KEY_THEME))
-            val (done, total) = WidgetRowProjector.progress(repo, selectedKey)
+            val weekDays = WidgetWeekRange.daysFor(selected)
+            val weekProgress = weekDays.map(
+                {
+                    day -> WidgetRowProjector.progress(repo, day.format(DATE_KEY_FORMAT))
+                },
+            )
+            val selectedIndex = weekDays.indexOf(selected)
+            val (done, total) = weekProgress[selectedIndex]
             val maxBar = if (total == 0) 1 else total
             val allDone = total > 0 && done == total
 
@@ -257,22 +259,21 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 views.setViewVisibility(R.id.widget_photo, android.view.View.GONE)
             }
 
-            val weekStart = WidgetWeekRange.start(selected)
-            for (index in 0 until 7)
+            for (index in weekDays.indices)
             {
-                val day = weekStart.plusDays(index.toLong())
+                val day = weekDays[index]
                 val dayKey = day.format(DATE_KEY_FORMAT)
-                val (dayDone, dayTotal) = WidgetRowProjector.progress(repo, dayKey)
+                val (dayDone, dayTotal) = weekProgress[index]
                 val ringId = dayRingIds[index]
                 val tileId = dayTileIds[index]
                 val isSelected = day == selected
                 views.setImageViewBitmap(
                     ringId,
-                    progressRing(
+                    WidgetIconRenderer.progressRingBitmap(
                         context,
+                        dayLetters[index],
                         dayDone,
                         dayTotal,
-                        dayLetters[index],
                         isSelected,
                         theme,
                     ),
@@ -508,48 +509,6 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-        }
-
-        private fun progressRing(
-            context: Context,
-            done: Int,
-            total: Int,
-            dayLetter: String,
-            selected: Boolean,
-            theme: WidgetTheme,
-        ): Bitmap
-        {
-            val density = context.resources.displayMetrics.density
-            val size = (28 * density).toInt().coerceAtLeast(1)
-            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            val stroke = 1.8f * density
-            val inset = stroke
-            val bounds = RectF(inset, inset, size - inset, size - inset)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = stroke
-            paint.color = Color.argb(
-                51,
-                Color.red(theme.mutedText),
-                Color.green(theme.mutedText),
-                Color.blue(theme.mutedText),
-            )
-            canvas.drawArc(bounds, 0f, 360f, false, paint)
-            if (total > 0 && done > 0)
-            {
-                paint.color = theme.accent
-                paint.strokeCap = Paint.Cap.ROUND
-                canvas.drawArc(bounds, -90f, 360f * done.toFloat() / total, false, paint)
-            }
-            paint.style = Paint.Style.FILL
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            paint.textAlign = Paint.Align.CENTER
-            paint.textSize = 10f * density
-            paint.color = if (selected) theme.accent else theme.mutedText
-            val baseline = size / 2f - (paint.ascent() + paint.descent()) / 2f
-            canvas.drawText(dayLetter, size / 2f, baseline, paint)
-            return bitmap
         }
 
         private val DATE_KEY_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)

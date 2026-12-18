@@ -21,7 +21,6 @@ class WidgetPreviewView(context: Context) : View(context)
 
     fun update(nextTheme: WidgetTheme, nextPhoto: Bitmap?)
     {
-        photo?.recycle()
         theme = nextTheme
         photo = nextPhoto
         invalidate()
@@ -73,7 +72,6 @@ class WidgetPreviewView(context: Context) : View(context)
 
     override fun onDetachedFromWindow()
     {
-        photo?.recycle()
         photo = null
         super.onDetachedFromWindow()
     }

@@ -39,13 +39,20 @@ object ReminderScheduler
         stateStore: KeyValueStore,
     )
     {
+        val previouslyScheduled = stateStore.readStringSet(SchemaKeys.KEY_SCHEDULED)
+        val reminders = repo.allReminders()
+        if (previouslyScheduled.isEmpty() && reminders.length() == 0)
+        {
+            return
+        }
+
         val service = context.getSystemService(Context.ALARM_SERVICE)
         if (service !is AlarmManager)
         {
             return
         }
 
-        for (key in stateStore.readStringSet(SchemaKeys.KEY_SCHEDULED))
+        for (key in previouslyScheduled)
         {
             val parts = key.split("|", limit = 2)
             if (parts.size == 2)
@@ -54,7 +61,6 @@ object ReminderScheduler
             }
         }
 
-        val reminders = repo.allReminders()
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
         fmt.isLenient = false
         val now = System.currentTimeMillis()
