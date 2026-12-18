@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
 import android.widget.RemoteViews
+import androidx.core.graphics.ColorUtils
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -136,26 +137,21 @@ class RoutineWidgetProvider : AppWidgetProvider()
             if (android.os.Build.VERSION.SDK_INT >= 31)
             {
                 views.setColorStateList(
-                    R.id.widget_header,
-                    "setBackgroundTintList",
-                    android.content.res.ColorStateList.valueOf(theme.surface),
-                )
-                views.setColorStateList(
-                    R.id.widget_progress,
-                    "setBackgroundTintList",
-                    android.content.res.ColorStateList.valueOf(theme.surface),
-                )
-                views.setColorStateList(
                     R.id.widget_bar,
                     "setProgressTintList",
                     android.content.res.ColorStateList.valueOf(theme.accent),
                 )
             }
-            else
-            {
-                views.setInt(R.id.widget_header, "setBackgroundColor", theme.surface)
-                views.setInt(R.id.widget_progress, "setBackgroundColor", theme.surface)
-            }
+            setPillBackground(
+                views,
+                R.id.widget_add,
+                ColorUtils.setAlphaComponent(theme.surface, 190),
+            )
+            setPillBackground(
+                views,
+                R.id.widget_theme,
+                ColorUtils.setAlphaComponent(theme.surface, 190),
+            )
             if (android.os.Build.VERSION.SDK_INT >= 31)
             {
                 views.setColorStateList(
@@ -191,62 +187,19 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 val dayKey = day.format(DATE_KEY_FORMAT)
                 val (dayDone, dayTotal) = WidgetRowProjector.progress(repo, dayKey)
                 val ringId = dayRingIds[index]
-                val labelId = dayLabelIds[index]
                 val tileId = dayTileIds[index]
+                val isSelected = day == selected
                 views.setImageViewBitmap(
                     ringId,
-                    progressRing(context, dayDone, dayTotal, theme),
-                )
-                views.setTextViewText(
-                    labelId,
-                    day.dayOfWeek.getDisplayName(
-                        java.time.format.TextStyle.NARROW,
-                        Locale.getDefault(),
+                    progressRing(
+                        context,
+                        dayDone,
+                        dayTotal,
+                        dayLetters[index],
+                        isSelected,
+                        theme,
                     ),
                 )
-                views.setTextColor(labelId, if (day == selected) theme.text else theme.mutedText)
-                views.setInt(
-                    tileId,
-                    "setBackgroundResource",
-                    if (day == selected)
-                    {
-                        R.drawable.widget_day_selected
-                    }
-                    else
-                    {
-                        R.drawable.widget_day_normal
-                    },
-                )
-                val tileColor = if (day == selected)
-                {
-                    Color.argb(
-                        72,
-                        Color.red(theme.accent),
-                        Color.green(theme.accent),
-                        Color.blue(theme.accent),
-                    )
-                }
-                else
-                {
-                    Color.argb(
-                        220,
-                        Color.red(theme.surface),
-                        Color.green(theme.surface),
-                        Color.blue(theme.surface),
-                    )
-                }
-                if (android.os.Build.VERSION.SDK_INT >= 31)
-                {
-                    views.setColorStateList(
-                        tileId,
-                        "setBackgroundTintList",
-                        android.content.res.ColorStateList.valueOf(tileColor),
-                    )
-                }
-                else
-                {
-                    views.setInt(tileId, "setBackgroundColor", tileColor)
-                }
                 val dayIntent = Intent(context, WidgetActionActivity::class.java)
                 dayIntent.action = SchemaKeys.ACTION_SELECT_DAY
                 dayIntent.putExtra("date", dayKey)
@@ -260,42 +213,27 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 views.setOnClickPendingIntent(tileId, dayPending)
             }
 
+            val activeTextColor = contrastColor(theme.accent)
+            val remainingActive = !showAll
+            val allActive = showAll
             views.setTextColor(
                 R.id.widget_filter_remaining,
-                if (!showAll) theme.text else theme.mutedText,
+                if (remainingActive) activeTextColor else theme.mutedText,
             )
             views.setTextColor(
                 R.id.widget_filter_all,
-                if (showAll) theme.text else theme.mutedText,
+                if (allActive) activeTextColor else theme.mutedText,
             )
-            if (android.os.Build.VERSION.SDK_INT >= 31)
-            {
-                views.setColorStateList(
-                    R.id.widget_filter_remaining,
-                    "setBackgroundTintList",
-                    android.content.res.ColorStateList.valueOf(
-                        if (!showAll) theme.accent else theme.surface,
-                    ),
-                )
-                views.setColorStateList(
-                    R.id.widget_filter_all,
-                    "setBackgroundTintList",
-                    android.content.res.ColorStateList.valueOf(
-                        if (showAll) theme.accent else theme.surface,
-                    ),
-                )
-            }
-            else
-            {
-                val remainingColor = if (!showAll) theme.accent else theme.surface
-                val allColor = if (showAll) theme.accent else theme.surface
-                views.setInt(
-                    R.id.widget_filter_remaining,
-                    "setBackgroundColor",
-                    remainingColor,
-                )
-                views.setInt(R.id.widget_filter_all, "setBackgroundColor", allColor)
-            }
+            setPillBackground(
+                views,
+                R.id.widget_filter_remaining,
+                if (remainingActive) theme.accent else ColorUtils.setAlphaComponent(theme.surface, 198),
+            )
+            setPillBackground(
+                views,
+                R.id.widget_filter_all,
+                if (allActive) theme.accent else ColorUtils.setAlphaComponent(theme.surface, 198),
+            )
             val remainingIntent = filterIntent(context, false)
             val allIntent = filterIntent(context, true)
             views.setOnClickPendingIntent(R.id.widget_filter_remaining, remainingIntent)
@@ -406,28 +344,25 @@ class RoutineWidgetProvider : AppWidgetProvider()
             iconRes: Int,
         )
         {
-            val background = if (enabled) theme.accent else theme.surface
-            views.setTextColor(labelId, if (enabled) theme.background else theme.mutedText)
+            val background = if (enabled)
+            {
+                theme.accent
+            }
+            else
+            {
+                ColorUtils.setAlphaComponent(theme.surface, 198)
+            }
+            val activeTextColor = contrastColor(theme.accent)
+            views.setTextColor(labelId, if (enabled) activeTextColor else theme.mutedText)
             views.setImageViewBitmap(
                 iconId,
                 WidgetIconRenderer.tintedIconBitmap(
                     context,
                     iconRes,
-                    if (enabled) theme.background else theme.accent,
+                    if (enabled) activeTextColor else theme.accent,
                 ),
             )
-            if (android.os.Build.VERSION.SDK_INT >= 31)
-            {
-                views.setColorStateList(
-                    pillId,
-                    "setBackgroundTintList",
-                    android.content.res.ColorStateList.valueOf(background),
-                )
-            }
-            else
-            {
-                views.setInt(pillId, "setBackgroundColor", background)
-            }
+            setPillBackground(views, pillId, background)
             val intent = Intent(context, WidgetActionActivity::class.java)
             intent.putExtra("kind", "mode")
             intent.putExtra("mode", mode)
@@ -440,6 +375,34 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             views.setOnClickPendingIntent(pillId, pending)
+        }
+
+        private fun setPillBackground(views: RemoteViews, viewId: Int, color: Int)
+        {
+            if (android.os.Build.VERSION.SDK_INT >= 31)
+            {
+                views.setColorStateList(
+                    viewId,
+                    "setBackgroundTintList",
+                    android.content.res.ColorStateList.valueOf(color),
+                )
+            }
+            else
+            {
+                views.setInt(viewId, "setBackgroundColor", color)
+            }
+        }
+
+        private fun contrastColor(background: Int): Int
+        {
+            return if (ColorUtils.calculateLuminance(background) > 0.55)
+            {
+                Color.rgb(17, 24, 39)
+            }
+            else
+            {
+                Color.WHITE
+            }
         }
 
         private fun selectedDate(store: KeyValueStore): LocalDate
@@ -471,6 +434,8 @@ class RoutineWidgetProvider : AppWidgetProvider()
             context: Context,
             done: Int,
             total: Int,
+            dayLetter: String,
+            selected: Boolean,
             theme: WidgetTheme,
         ): Bitmap
         {
@@ -478,14 +443,14 @@ class RoutineWidgetProvider : AppWidgetProvider()
             val size = (28 * density).toInt().coerceAtLeast(1)
             val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            val stroke = 2.2f * density
+            val stroke = 1.8f * density
             val inset = stroke
             val bounds = RectF(inset, inset, size - inset, size - inset)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = stroke
             paint.color = Color.argb(
-                75,
+                51,
                 Color.red(theme.mutedText),
                 Color.green(theme.mutedText),
                 Color.blue(theme.mutedText),
@@ -500,24 +465,15 @@ class RoutineWidgetProvider : AppWidgetProvider()
             paint.style = Paint.Style.FILL
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.CENTER
-            paint.textSize = 5.5f * density
-            paint.color = theme.text
-            val percent = if (total > 0) "${(done * 100) / total}%" else "0%"
+            paint.textSize = 10f * density
+            paint.color = if (selected) theme.accent else theme.mutedText
             val baseline = size / 2f - (paint.ascent() + paint.descent()) / 2f
-            canvas.drawText(percent, size / 2f, baseline, paint)
+            canvas.drawText(dayLetter, size / 2f, baseline, paint)
             return bitmap
         }
 
         private val DATE_KEY_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
-        private val dayTileIds = intArrayOf(
-            R.id.widget_day_0,
-            R.id.widget_day_1,
-            R.id.widget_day_2,
-            R.id.widget_day_3,
-            R.id.widget_day_4,
-            R.id.widget_day_5,
-            R.id.widget_day_6,
-        )
+        private val dayLetters = arrayOf("S", "M", "T", "W", "T", "F", "S")
         private val dayRingIds = intArrayOf(
             R.id.widget_day_ring_0,
             R.id.widget_day_ring_1,
@@ -527,14 +483,14 @@ class RoutineWidgetProvider : AppWidgetProvider()
             R.id.widget_day_ring_5,
             R.id.widget_day_ring_6,
         )
-        private val dayLabelIds = intArrayOf(
-            R.id.widget_day_label_0,
-            R.id.widget_day_label_1,
-            R.id.widget_day_label_2,
-            R.id.widget_day_label_3,
-            R.id.widget_day_label_4,
-            R.id.widget_day_label_5,
-            R.id.widget_day_label_6,
+        private val dayTileIds = intArrayOf(
+            R.id.widget_day_0,
+            R.id.widget_day_1,
+            R.id.widget_day_2,
+            R.id.widget_day_3,
+            R.id.widget_day_4,
+            R.id.widget_day_5,
+            R.id.widget_day_6,
         )
     }
 }

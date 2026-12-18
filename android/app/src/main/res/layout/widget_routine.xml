@@ -31,11 +31,10 @@
             android:id="@+id/widget_header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/widget_header_bg"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="3dp"
-            android:paddingEnd="2dp">
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
 
             <TextView
                 android:id="@+id/widget_date"
@@ -43,20 +42,19 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:textColor="#F8FAFC"
-                android:textSize="16sp"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/widget_progress"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/widget_pill_progress"
-                android:paddingStart="8dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="4dp"
+                android:paddingStart="4dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="2dp"
                 android:textColor="#A5B4FC"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
         </LinearLayout>
@@ -65,17 +63,17 @@
             android:id="@+id/widget_bar"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="4dp"
+            android:layout_height="3dp"
             android:layout_marginStart="2dp"
-            android:layout_marginTop="5dp"
+            android:layout_marginTop="4dp"
             android:layout_marginEnd="2dp"
-            android:layout_marginBottom="5dp"
+            android:layout_marginBottom="4dp"
             android:progressDrawable="@drawable/widget_progress_bar" />
 
         <LinearLayout
             android:id="@+id/widget_week"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="34dp"
             android:gravity="center"
             android:orientation="horizontal">
 
@@ -85,9 +83,6 @@
                 <ImageView
                     android:id="@+id/widget_day_ring_0"
                     style="@style/WidgetDayRing" />
-                <TextView
-                    android:id="@+id/widget_day_label_0"
-                    style="@style/WidgetDayLabel" />
             </FrameLayout>
             <FrameLayout
                 android:id="@+id/widget_day_1"
@@ -95,9 +90,6 @@
                 <ImageView
                     android:id="@+id/widget_day_ring_1"
                     style="@style/WidgetDayRing" />
-                <TextView
-                    android:id="@+id/widget_day_label_1"
-                    style="@style/WidgetDayLabel" />
             </FrameLayout>
             <FrameLayout
                 android:id="@+id/widget_day_2"
@@ -105,9 +97,6 @@
                 <ImageView
                     android:id="@+id/widget_day_ring_2"
                     style="@style/WidgetDayRing" />
-                <TextView
-                    android:id="@+id/widget_day_label_2"
-                    style="@style/WidgetDayLabel" />
             </FrameLayout>
             <FrameLayout
                 android:id="@+id/widget_day_3"
@@ -115,9 +104,6 @@
                 <ImageView
                     android:id="@+id/widget_day_ring_3"
                     style="@style/WidgetDayRing" />
-                <TextView
-                    android:id="@+id/widget_day_label_3"
-                    style="@style/WidgetDayLabel" />
             </FrameLayout>
             <FrameLayout
                 android:id="@+id/widget_day_4"
@@ -125,9 +111,6 @@
                 <ImageView
                     android:id="@+id/widget_day_ring_4"
                     style="@style/WidgetDayRing" />
-                <TextView
-                    android:id="@+id/widget_day_label_4"
-                    style="@style/WidgetDayLabel" />
             </FrameLayout>
             <FrameLayout
                 android:id="@+id/widget_day_5"
@@ -135,9 +118,6 @@
                 <ImageView
                     android:id="@+id/widget_day_ring_5"
                     style="@style/WidgetDayRing" />
-                <TextView
-                    android:id="@+id/widget_day_label_5"
-                    style="@style/WidgetDayLabel" />
             </FrameLayout>
             <FrameLayout
                 android:id="@+id/widget_day_6"
@@ -145,9 +125,6 @@
                 <ImageView
                     android:id="@+id/widget_day_ring_6"
                     style="@style/WidgetDayRing" />
-                <TextView
-                    android:id="@+id/widget_day_label_6"
-                    style="@style/WidgetDayLabel" />
             </FrameLayout>
         </LinearLayout>
 

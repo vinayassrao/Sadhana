@@ -33,7 +33,7 @@ object WidgetIconRenderer
         badgeColor: Int,
         iconRes: Int,
         sizeDp: Int = 32,
-        iconDp: Int = 18,
+        iconDp: Int = 16,
     ): Bitmap
     {
         require(sizeDp > 0)
@@ -108,8 +108,8 @@ object WidgetIconRenderer
         paint.color = badgeColor
         canvas.drawCircle(center, center, center, paint)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = density
-        paint.color = Color.argb(62, 255, 255, 255)
+        paint.strokeWidth = density * 0.75f
+        paint.color = Color.argb(48, 255, 255, 255)
         canvas.drawCircle(center, center, center - paint.strokeWidth, paint)
         drawTintedDrawable(
             context,

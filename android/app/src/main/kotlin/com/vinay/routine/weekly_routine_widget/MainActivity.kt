@@ -168,7 +168,7 @@ class MainActivity : AppCompatActivity()
         val titleColumn = LinearLayout(this)
         titleColumn.orientation = LinearLayout.VERTICAL
         val title = primaryLabel("Sadhana Studio", 22f, true)
-        val subtitle = mutedLabel("Customize your 4×4 home-screen widget", 12f)
+        val subtitle = mutedLabel("Customize your full-screen home widget", 12f)
         titleColumn.addView(title, matchWrap())
         titleColumn.addView(subtitle, matchWrap(top = 2))
         header.addView(titleColumn, LinearLayout.LayoutParams(0, dp(54), 1f))
@@ -227,7 +227,7 @@ class MainActivity : AppCompatActivity()
             preview,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(366),
+                dp(390),
             ).applyMargin(top = 12),
         )
         content.addView(card, matchWrap(top = 16))

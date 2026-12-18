@@ -8,13 +8,6 @@
     <style name="WidgetDayRing">
         <item name="android:layout_width">28dp</item>
         <item name="android:layout_height">28dp</item>
-        <item name="android:layout_gravity">top|center_horizontal</item>
-    </style>
-    <style name="WidgetDayLabel">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_gravity">bottom|center_horizontal</item>
-        <item name="android:textSize">8sp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:layout_gravity">center</item>
     </style>
 </resources>

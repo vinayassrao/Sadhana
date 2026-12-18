@@ -11,6 +11,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.View
+import androidx.core.graphics.ColorUtils
 
 class WidgetPreviewView(context: Context) : View(context)
 {
@@ -49,11 +50,11 @@ class WidgetPreviewView(context: Context) : View(context)
         val left = 14f * density
         val right = width - 14f * density
         drawHeader(canvas, left, right, density)
-        drawProgressBar(canvas, left, right, 54f * density, density)
-        drawWeek(canvas, left, right, 64f * density, density)
-        drawModes(canvas, left, right, 108f * density, density)
-        drawFilters(canvas, left, right, 143f * density, density)
-        drawTasks(canvas, left, right, 178f * density, density)
+        drawProgressBar(canvas, left, right, 45f * density, density)
+        drawWeek(canvas, left, right, 51f * density, density)
+        drawModes(canvas, left, right, 86f * density, density)
+        drawFilters(canvas, left, right, 121f * density, density)
+        drawTasks(canvas, left, right, 157f * density, density)
 
         paint.shader = null
         paint.style = Paint.Style.STROKE
@@ -79,44 +80,24 @@ class WidgetPreviewView(context: Context) : View(context)
 
     private fun drawHeader(canvas: Canvas, left: Float, right: Float, density: Float)
     {
-        val top = 12f * density
-        val height = 35f * density
-        paint.shader = null
-        paint.style = Paint.Style.FILL
-        paint.color = alphaColor(theme.surface, if (photo == null) 255 else 224)
-        canvas.drawRoundRect(
-            RectF(left, top, right, top + height),
-            12f * density,
-            12f * density,
-            paint,
-        )
         drawText(
             canvas,
-            "Today",
-            left + 11f * density,
-            top + 23f * density,
-            14f * density,
+            "Fri, 18 Dec",
+            left + 3f * density,
+            27f * density,
+            17f * density,
             theme.text,
             true,
         )
-        val pillWidth = 63f * density
-        val pill = RectF(
-            right - pillWidth - 7f * density,
-            top + 6f * density,
-            right - 7f * density,
-            top + 29f * density,
-        )
-        paint.color = alphaColor(theme.background, 120)
-        canvas.drawRoundRect(pill, 12f * density, 12f * density, paint)
         drawText(
             canvas,
-            "6 / 14",
-            pill.centerX(),
-            top + 21.5f * density,
-            10f * density,
+            "✓ 6 / 14",
+            right - 3f * density,
+            25f * density,
+            12f * density,
             theme.accent,
             true,
-            Paint.Align.CENTER,
+            Paint.Align.RIGHT,
         )
     }
 
@@ -128,7 +109,7 @@ class WidgetPreviewView(context: Context) : View(context)
         density: Float,
     )
     {
-        val bounds = RectF(left + 2f * density, top, right - 2f * density, top + 3f * density)
+        val bounds = RectF(left + 2f * density, top, right - 2f * density, top + 2.5f * density)
         paint.shader = null
         paint.style = Paint.Style.FILL
         paint.color = alphaColor(theme.mutedText, 55)
@@ -153,7 +134,7 @@ class WidgetPreviewView(context: Context) : View(context)
         val progress = floatArrayOf(0.82f, 0.64f, 1f, 0.34f, 0.18f, 0.42f, 0.08f)
         val step = (right - left) / labels.size
         val diameter = 25f * density
-        val stroke = 2f * density
+        val stroke = 1.8f * density
         for (index in labels.indices)
         {
             val centerX = left + step * (index + 0.5f)
@@ -166,7 +147,7 @@ class WidgetPreviewView(context: Context) : View(context)
             )
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = stroke
-            paint.color = alphaColor(theme.mutedText, 92)
+            paint.color = alphaColor(theme.mutedText, 51)
             canvas.drawArc(ring, 0f, 360f, false, paint)
             paint.color = theme.accent
             paint.strokeCap = Paint.Cap.ROUND
@@ -178,8 +159,8 @@ class WidgetPreviewView(context: Context) : View(context)
                 labels[index],
                 centerX,
                 centerY + 3f * density,
-                9f * density,
-                theme.text,
+                10f * density,
+                if (index == 5) theme.accent else theme.mutedText,
                 true,
                 Paint.Align.CENTER,
             )
@@ -190,9 +171,9 @@ class WidgetPreviewView(context: Context) : View(context)
     private fun drawModes(canvas: Canvas, left: Float, right: Float, top: Float, density: Float)
     {
         val modes = arrayOf(
-            ModePreview("Fasting", R.drawable.ic_vec_moon, theme.mutedText),
-            ModePreview("Sankashti", R.drawable.ic_vec_temple, theme.accent),
-            ModePreview("Contest", R.drawable.ic_vec_trophy, theme.mutedText),
+            ModePreview("Fasting", R.drawable.ic_vec_moon, false),
+            ModePreview("Sankashti", R.drawable.ic_vec_temple, true),
+            ModePreview("Contest", R.drawable.ic_vec_trophy, false),
         )
         val gap = 5f * density
         val pillWidth = ((right - left) - gap * 2f) / modes.size
@@ -201,12 +182,30 @@ class WidgetPreviewView(context: Context) : View(context)
             val mode = modes[index]
             val start = left + index * (pillWidth + gap)
             val pill = RectF(start, top, start + pillWidth, top + 28f * density)
-            paint.color = alphaColor(theme.surface, if (photo == null) 255 else 224)
+            val activeTextColor = contrastColor(theme.accent)
+            paint.style = Paint.Style.FILL
+            paint.color = if (mode.enabled)
+            {
+                theme.accent
+            }
+            else
+            {
+                alphaColor(theme.surface, 198)
+            }
             canvas.drawRoundRect(pill, 9f * density, 9f * density, paint)
+            if (!mode.enabled)
+            {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = density
+                paint.color = alphaColor(theme.mutedText, 58)
+                canvas.drawRoundRect(pill, 9f * density, 9f * density, paint)
+                paint.style = Paint.Style.FILL
+            }
+            val iconTint = if (mode.enabled) activeTextColor else theme.accent
             val icon = WidgetIconRenderer.tintedIconBitmap(
                 context,
                 mode.iconRes,
-                mode.color,
+                iconTint,
                 14,
             )
             val iconSize = 14f * density
@@ -224,7 +223,7 @@ class WidgetPreviewView(context: Context) : View(context)
                 iconLeft + iconSize + 4f * density,
                 top + 18.5f * density,
                 8.2f * density,
-                if (mode.color == theme.accent) theme.text else theme.mutedText,
+                if (mode.enabled) activeTextColor else theme.mutedText,
                 true,
             )
         }
@@ -237,14 +236,14 @@ class WidgetPreviewView(context: Context) : View(context)
             RectF(left, top, left + 77f * density, top + 25f * density),
             "Remaining",
             theme.accent,
-            theme.background,
+            contrastColor(theme.accent),
             density,
         )
         drawChip(
             canvas,
             RectF(left + 82f * density, top, left + 126f * density, top + 25f * density),
             "All",
-            alphaColor(theme.surface, if (photo == null) 255 else 224),
+            alphaColor(theme.surface, 198),
             theme.mutedText,
             density,
         )
@@ -284,6 +283,11 @@ class WidgetPreviewView(context: Context) : View(context)
         paint.style = Paint.Style.FILL
         paint.color = background
         canvas.drawRoundRect(bounds, 9f * density, 9f * density, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = density
+        paint.color = alphaColor(theme.mutedText, 58)
+        canvas.drawRoundRect(bounds, 9f * density, 9f * density, paint)
+        paint.style = Paint.Style.FILL
         drawText(
             canvas,
             label,
@@ -307,13 +311,23 @@ class WidgetPreviewView(context: Context) : View(context)
     )
     {
         paint.style = Paint.Style.FILL
-        paint.color = alphaColor(theme.surface, if (photo == null) 255 else 224)
+        paint.color = alphaColor(theme.surface, 120)
         canvas.drawRoundRect(
             RectF(left, top, left + size, top + size),
             8f * density,
             8f * density,
             paint,
         )
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = density
+        paint.color = alphaColor(theme.mutedText, 72)
+        canvas.drawRoundRect(
+            RectF(left, top, left + size, top + size),
+            8f * density,
+            8f * density,
+            paint,
+        )
+        paint.style = Paint.Style.FILL
         val icon = WidgetIconRenderer.tintedIconBitmap(context, iconRes, color, 16)
         val iconSize = 16f * density
         val inset = (size - iconSize) / 2f
@@ -358,10 +372,10 @@ class WidgetPreviewView(context: Context) : View(context)
                 false,
             ),
         )
-        val rowHeight = 39f * density
-        val rowGap = 3f * density
+        val rowHeight = 48f * density
+        val rowGap = 5f * density
         val badgeSize = 32f * density
-        val checkSize = 21f * density
+        val checkSize = 24f * density
         for (index in tasks.indices)
         {
             val task = tasks[index]
@@ -393,7 +407,7 @@ class WidgetPreviewView(context: Context) : View(context)
                 canvas,
                 task.label,
                 badgeLeft + badgeSize + 7f * density,
-                rowTop + 24f * density,
+                rowTop + 29f * density,
                 10.5f * density,
                 theme.text,
                 false,
@@ -496,10 +510,22 @@ class WidgetPreviewView(context: Context) : View(context)
         )
     }
 
+    private fun contrastColor(background: Int): Int
+    {
+        return if (ColorUtils.calculateLuminance(background) > 0.55)
+        {
+            Color.rgb(17, 24, 39)
+        }
+        else
+        {
+            Color.WHITE
+        }
+    }
+
     private data class ModePreview(
         val label: String,
         val iconRes: Int,
-        val color: Int,
+        val enabled: Boolean,
     )
 
     private data class TaskPreview(
