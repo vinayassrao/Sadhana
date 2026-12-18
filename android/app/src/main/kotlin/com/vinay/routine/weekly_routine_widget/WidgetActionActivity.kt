@@ -488,17 +488,6 @@ class WidgetActionActivity : Activity()
         val builtDialog = AlertDialog.Builder(ctx)
             .setTitle(title)
             .setView(content)
-            .setNeutralButton(
-                "Remove Task",
-                object : DialogInterface.OnClickListener
-                {
-                    override fun onClick(dialogInterface: DialogInterface?, which: Int)
-                    {
-                        openingNext = true
-                        showDeleteCustomDialog(repo, date, id)
-                    }
-                },
-            )
             .setNegativeButton("Cancel", null)
             .create()
         dialog = builtDialog

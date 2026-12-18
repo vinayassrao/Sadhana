@@ -140,6 +140,7 @@ class RoutineRowsFactory(
         views.setViewVisibility(R.id.row_reminder, View.VISIBLE)
         views.setViewVisibility(R.id.row_bell, View.VISIBLE)
         views.setViewVisibility(R.id.row_bell_time, View.VISIBLE)
+        views.setViewVisibility(R.id.row_delete, View.GONE)
 
         if (row.kind == WidgetRowProjector.ROW_ADD_SUB)
         {
@@ -193,19 +194,7 @@ class RoutineRowsFactory(
             if (row.kind == WidgetRowProjector.ROW_GROUP) "group_done" else "task",
         )
         views.setOnClickFillInIntent(R.id.row_check, doneFill)
-        val badgeFill = if (row.id.startsWith("c_") && row.kind != WidgetRowProjector.ROW_SUB)
-        {
-            val customIntent = Intent()
-            customIntent.putExtra("id", row.id)
-            customIntent.putExtra("date", row.date)
-            customIntent.putExtra("kind", "delete_custom")
-            customIntent
-        }
-        else
-        {
-            doneFill
-        }
-        views.setOnClickFillInIntent(R.id.row_badge_root, badgeFill)
+        views.setOnClickFillInIntent(R.id.row_badge_root, doneFill)
 
         val bellRes = if (row.remindTime != null && row.remindOn)
         {
@@ -247,6 +236,13 @@ class RoutineRowsFactory(
             views.setViewPadding(R.id.row_bell_time, 0, 0, 0, 0)
         }
         bindDialogAction(views, R.id.row_reminder, "remind", row.date, row.id)
+        if (row.id.startsWith("c_") && row.kind != WidgetRowProjector.ROW_SUB)
+        {
+            views.setViewVisibility(R.id.row_delete, View.VISIBLE)
+            views.setImageViewResource(R.id.row_delete, R.drawable.ic_close)
+            views.setInt(R.id.row_delete, "setColorFilter", theme.mutedText)
+            bindDialogAction(views, R.id.row_delete, "delete_custom", row.date, row.id)
+        }
         return views
     }
 

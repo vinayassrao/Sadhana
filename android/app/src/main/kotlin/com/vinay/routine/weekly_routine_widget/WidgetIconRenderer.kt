@@ -74,6 +74,22 @@ object WidgetIconRenderer
         }
     }
 
+    private val builtInSymbolDrawables = mapOf(
+        "lotus" to R.drawable.ic_vec_lotus,
+        "diya" to R.drawable.ic_vec_diya,
+        "tulsi" to R.drawable.ic_vec_tulsi,
+        "runner" to R.drawable.ic_vec_runner,
+        "temple" to R.drawable.ic_vec_temple,
+        "laptop" to R.drawable.ic_vec_laptop,
+        "dumbbell" to R.drawable.ic_vec_dumbbell,
+        "book" to R.drawable.ic_vec_book,
+        "trophy" to R.drawable.ic_vec_trophy,
+        "terminal" to R.drawable.ic_vec_terminal,
+        "journal" to R.drawable.ic_vec_journal,
+        "game" to R.drawable.ic_vec_game,
+        "spark" to R.drawable.ic_vec_spark,
+    )
+
     fun badgeBitmap(
         context: Context,
         iconRes: Int,
@@ -119,6 +135,18 @@ object WidgetIconRenderer
     {
         require(sizeDp > 0)
         require(iconDp > 0 && iconDp <= sizeDp)
+        val builtInDrawable = builtInSymbolDrawables[symbolKey]
+        if (builtInDrawable != null)
+        {
+            return badgeBitmap(
+                context,
+                builtInDrawable,
+                theme,
+                completed,
+                sizeDp,
+                iconDp,
+            )
+        }
         val symbol = SymbolCatalog.byKey(symbolKey)
             ?: return badgeBitmap(context, R.drawable.ic_vec_spark, theme, completed, sizeDp, iconDp)
         val density = context.resources.displayMetrics.density
