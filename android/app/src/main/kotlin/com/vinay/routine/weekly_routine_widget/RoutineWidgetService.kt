@@ -1,6 +1,5 @@
 package com.vinay.routine.weekly_routine_widget
 
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -9,7 +8,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.net.Uri
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
@@ -195,34 +193,11 @@ class RoutineRowsFactory(
         id: String,
     )
     {
-        if (Build.VERSION.SDK_INT >= 31)
-        {
-            val activityIntent = Intent(context, WidgetActionActivity::class.java)
-            activityIntent.putExtra("kind", kind)
-            activityIntent.putExtra("date", date)
-            activityIntent.putExtra("id", id)
-            activityIntent.data = Uri.parse(
-                "sadhana://widget/dialog/$kind/${Uri.encode(date)}/${Uri.encode(id)}",
-            )
-            val pending = PendingIntent.getActivity(
-                context,
-                "$date|$id|$kind".hashCode(),
-                activityIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            views.setOnClickResponse(
-                viewId,
-                RemoteViews.RemoteResponse.fromPendingIntent(pending),
-            )
-        }
-        else
-        {
-            val fillIn = Intent()
-            fillIn.putExtra("id", id)
-            fillIn.putExtra("date", date)
-            fillIn.putExtra("kind", kind)
-            views.setOnClickFillInIntent(viewId, fillIn)
-        }
+        val fillIn = Intent()
+        fillIn.putExtra("id", id)
+        fillIn.putExtra("date", date)
+        fillIn.putExtra("kind", kind)
+        views.setOnClickFillInIntent(viewId, fillIn)
     }
 
     private fun badgeFor(row: WidgetRow): TaskBadge

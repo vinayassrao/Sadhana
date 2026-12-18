@@ -94,15 +94,12 @@ class RoutineWidgetProvider : AppWidgetProvider()
 
         if (kind == "remind" || kind == "add_sub")
         {
-            if (android.os.Build.VERSION.SDK_INT < 31)
-            {
-                val activityIntent = Intent(context, WidgetActionActivity::class.java)
-                activityIntent.putExtra("kind", kind)
-                activityIntent.putExtra("date", date)
-                activityIntent.putExtra("id", id)
-                activityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(activityIntent)
-            }
+            val activityIntent = Intent(context, WidgetActionActivity::class.java)
+            activityIntent.putExtra("kind", kind)
+            activityIntent.putExtra("date", date)
+            activityIntent.putExtra("id", id)
+            activityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(activityIntent)
             return
         }
 
