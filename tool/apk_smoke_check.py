@@ -48,6 +48,7 @@ REQUIRED_ARSC_RESOURCES = [
     b"widget_row",
     b"widget_bg",
     b"routine_widget_info",
+    b"widget_preview_logo",
     b"ic_vec_lotus",
     b"ic_vec_diya",
     b"ic_vec_runner",
@@ -61,6 +62,7 @@ REQUIRED_ARSC_RESOURCES = [
     b"ic_vec_game",
     b"ic_vec_tulsi",
     b"ic_vec_palette",
+    b"ic_vec_spark",
 ]
 
 REQUIRED_DEX_SYMBOLS = [

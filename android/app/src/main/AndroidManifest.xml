@@ -26,6 +26,8 @@
 
         <receiver
             android:name=".RoutineWidgetProvider"
+            android:label="Sadhana"
+            android:icon="@mipmap/ic_launcher"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

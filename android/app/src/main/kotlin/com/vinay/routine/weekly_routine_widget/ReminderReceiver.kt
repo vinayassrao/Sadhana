@@ -35,8 +35,8 @@ class ReminderReceiver : BroadcastReceiver()
         {
             repo.markDone(date, id)
             service.cancel(notifId)
-            RoutineWidgetProvider.refreshAll(context)
-            ReminderScheduler.rescheduleAll(context)
+            RoutineWidgetProvider.refreshInteractive(context)
+            RoutineWidgetProvider.rescheduleRemindersAsync(context)
             return
         }
 

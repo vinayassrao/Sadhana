@@ -33,7 +33,11 @@ class WidgetActionActivity : Activity()
         val repo = RoutineRepository.create(this)
         val kind = intent.getStringExtra("kind")
         val rawDate = intent.getStringExtra("date")
-        val date = if (InputSanitizer.isValidDateKey(rawDate) && rawDate != null)
+        val date = if (kind == "add")
+        {
+            RoutineWidgetProvider.selectedWidgetDate(this)
+        }
+        else if (InputSanitizer.isValidDateKey(rawDate) && rawDate != null)
         {
             rawDate
         }
@@ -47,9 +51,12 @@ class WidgetActionActivity : Activity()
         {
             if (InputSanitizer.isValidDateKey(rawDate) && rawDate != null)
             {
-                SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
-                    .writeString(SchemaKeys.KEY_WIDGET_DATE, rawDate)
-                RoutineWidgetProvider.refreshAll(this)
+                val store = SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
+                if (store.readString(SchemaKeys.KEY_WIDGET_DATE) != rawDate)
+                {
+                    store.writeString(SchemaKeys.KEY_WIDGET_DATE, rawDate)
+                }
+                RoutineWidgetProvider.refreshInteractive(this)
             }
             closeQuietly()
             return
@@ -59,7 +66,7 @@ class WidgetActionActivity : Activity()
             val showAll = intent.getBooleanExtra("showAll", false)
             SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
                 .writeString(SchemaKeys.KEY_WIDGET_SHOW_ALL, showAll.toString())
-            RoutineWidgetProvider.refreshAll(this)
+            RoutineWidgetProvider.refreshInteractive(this)
             closeQuietly()
             return
         }
@@ -71,8 +78,8 @@ class WidgetActionActivity : Activity()
                 if (id != null)
                 {
                     repo.toggleDone(date, id)
-                    ReminderScheduler.rescheduleAll(this)
-                    RoutineWidgetProvider.refreshAll(this)
+                    RoutineWidgetProvider.refreshInteractive(this)
+                    RoutineWidgetProvider.rescheduleRemindersAsync(this)
                 }
                 closeQuietly()
             }
@@ -81,8 +88,8 @@ class WidgetActionActivity : Activity()
                 if (id != null)
                 {
                     repo.toggleGroupDone(date, id)
-                    ReminderScheduler.rescheduleAll(this)
-                    RoutineWidgetProvider.refreshAll(this)
+                    RoutineWidgetProvider.refreshInteractive(this)
+                    RoutineWidgetProvider.rescheduleRemindersAsync(this)
                 }
                 closeQuietly()
             }
@@ -91,17 +98,18 @@ class WidgetActionActivity : Activity()
                 if (id != null)
                 {
                     repo.toggleExpanded(date, id)
-                    RoutineWidgetProvider.refreshAll(this)
+                    RoutineWidgetProvider.refreshInteractive(this)
                 }
                 closeQuietly()
             }
             "mode" ->
             {
                 val mode = intent.getStringExtra("mode")
-                if (mode != null && repo.toggleMode(date, mode) != null)
+                val selectedDate = RoutineWidgetProvider.selectedWidgetDate(this)
+                if (mode != null && repo.toggleMode(selectedDate, mode) != null)
                 {
-                    ReminderScheduler.rescheduleAll(this)
-                    RoutineWidgetProvider.refreshAll(this)
+                    RoutineWidgetProvider.refreshInteractive(this)
+                    RoutineWidgetProvider.rescheduleRemindersAsync(this)
                 }
                 closeQuietly()
             }
@@ -243,7 +251,7 @@ class WidgetActionActivity : Activity()
             override fun onClick(dialog: DialogInterface?, which: Int)
             {
                 repo.addCustom(date, input.text.toString(), isListBox.isChecked)
-                RoutineWidgetProvider.refreshAll(this@WidgetActionActivity)
+                RoutineWidgetProvider.refreshInteractive(this@WidgetActionActivity)
             }
         }
 
@@ -277,7 +285,7 @@ class WidgetActionActivity : Activity()
             override fun onClick(dialog: DialogInterface?, which: Int)
             {
                 repo.addSub(date, parentId, input.text.toString())
-                RoutineWidgetProvider.refreshAll(this@WidgetActionActivity)
+                RoutineWidgetProvider.refreshInteractive(this@WidgetActionActivity)
             }
         }
 
@@ -313,8 +321,8 @@ class WidgetActionActivity : Activity()
             override fun onClick(dialog: DialogInterface?, which: Int)
             {
                 repo.setReminder(date, id, existing.time, !existing.enabled)
-                ReminderScheduler.rescheduleAll(this@WidgetActionActivity)
-                RoutineWidgetProvider.refreshAll(this@WidgetActionActivity)
+                RoutineWidgetProvider.refreshInteractive(this@WidgetActionActivity)
+                RoutineWidgetProvider.rescheduleRemindersAsync(this@WidgetActionActivity)
             }
         }
         val onChangeTime = object : DialogInterface.OnClickListener
@@ -330,8 +338,8 @@ class WidgetActionActivity : Activity()
             override fun onClick(dialog: DialogInterface?, which: Int)
             {
                 repo.setReminder(date, id, null, false)
-                ReminderScheduler.rescheduleAll(this@WidgetActionActivity)
-                RoutineWidgetProvider.refreshAll(this@WidgetActionActivity)
+                RoutineWidgetProvider.refreshInteractive(this@WidgetActionActivity)
+                RoutineWidgetProvider.rescheduleRemindersAsync(this@WidgetActionActivity)
             }
         }
 
@@ -381,8 +389,8 @@ class WidgetActionActivity : Activity()
             {
                 val hhmm = ReminderCodec.formatTime(h, m)
                 repo.setReminder(date, id, hhmm, true)
-                ReminderScheduler.rescheduleAll(this@WidgetActionActivity)
-                RoutineWidgetProvider.refreshAll(this@WidgetActionActivity)
+                RoutineWidgetProvider.refreshInteractive(this@WidgetActionActivity)
+                RoutineWidgetProvider.rescheduleRemindersAsync(this@WidgetActionActivity)
             }
         }
 

@@ -192,6 +192,22 @@ class MotivationNoteStoreTest
     }
 
     @Test
+    fun invalidatesParsedNotesAndHeadersAfterSave()
+    {
+        val notes = noteStore()
+        val now = LocalDateTime.of(2026, 12, 18, 9, 0)
+        notes.save(true, "First note", "First header")
+
+        assertEquals("First note", notes.currentSlide(now)?.quote)
+        assertEquals("First header", notes.currentSlide(now)?.header)
+
+        notes.save(true, "Other note", "Other header")
+
+        assertEquals("Other note", notes.currentSlide(now)?.quote)
+        assertEquals("Other header", notes.currentSlide(now)?.header)
+    }
+
+    @Test
     fun defaultsAreEnabledAndPersistSettingsThroughHomeWidgetPreferences()
     {
         val store = InMemoryKeyValueStore()

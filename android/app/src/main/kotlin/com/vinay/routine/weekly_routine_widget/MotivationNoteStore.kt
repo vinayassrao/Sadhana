@@ -22,13 +22,28 @@ class MotivationNoteStore(
     filesDir: File,
 )
 {
+    private data class NotesFileCache(
+        val path: String,
+        val lastModified: Long,
+        val length: Long,
+        val raw: String,
+        val parsed: List<String>,
+    )
+
+    private data class HeadersCache(
+        val rawHash: Int,
+        val raw: String,
+        val parsed: List<String>,
+    )
+
     private val notesFile = File(filesDir, NOTES_FILE_NAME)
 
     fun readSettings(): MotivationNoteSettings
     {
+        val notes = readNotesFile()
         return MotivationNoteSettings(
             enabled = store.readString(KEY_ENABLED)?.toBoolean() ?: true,
-            notesRaw = readNotesFile(),
+            notesRaw = notes.raw,
             headersRaw = readHeadersRaw(),
         )
     }
@@ -41,47 +56,82 @@ class MotivationNoteStore(
     fun saveNotesFile(notesRaw: String)
     {
         ensureFilesDirectory()
-        notesFile.writeText(notesRaw, Charsets.UTF_8)
+        synchronized(CACHE_LOCK)
+        {
+            notesFileCache = null
+            notesFile.writeText(notesRaw, Charsets.UTF_8)
+        }
     }
 
     fun save(enabled: Boolean, notesRaw: String, headersRaw: String)
     {
         setEnabled(enabled)
         store.writeString(KEY_HEADERS, headersRaw)
+        synchronized(CACHE_LOCK)
+        {
+            headersCache = null
+        }
         saveNotesFile(notesRaw)
     }
 
     fun currentSlide(now: LocalDateTime = LocalDateTime.now()): MotivationSlide?
     {
-        val settings = readSettings()
-        if (!settings.enabled)
+        if (store.readString(KEY_ENABLED)?.toBoolean() == false)
         {
             return null
         }
+        val notes = readNotesFile()
         return createCurrentSlide(
-            parseNotes(settings.notesRaw),
-            parseHeaders(settings.headersRaw),
+            notes.parsed,
+            parsedHeaders(readHeadersRaw()),
             now,
         )
     }
 
-    private fun readNotesFile(): String
+    private fun readNotesFile(): NotesFileCache
     {
-        if (!notesFile.exists())
+        synchronized(CACHE_LOCK)
         {
-            ensureFilesDirectory()
-            val legacyNotes = store.readString(KEY_NOTES)
-            val initialContents = if (legacyNotes.isNullOrBlank())
+            if (!notesFile.exists())
             {
-                DEFAULT_NOTES_FILE
+                ensureFilesDirectory()
+                val legacyNotes = store.readString(KEY_NOTES)
+                val initialContents = if (legacyNotes.isNullOrBlank())
+                {
+                    DEFAULT_NOTES_FILE
+                }
+                else
+                {
+                    "$NOTES_FILE_INSTRUCTIONS\n\n$legacyNotes"
+                }
+                notesFile.writeText(initialContents, Charsets.UTF_8)
+                notesFileCache = null
             }
-            else
+
+            val modified = notesFile.lastModified()
+            val length = notesFile.length()
+            val path = notesFile.absolutePath
+            val cached = notesFileCache
+            if (cached != null &&
+                cached.path == path &&
+                cached.lastModified == modified &&
+                cached.length == length
+            )
             {
-                "$NOTES_FILE_INSTRUCTIONS\n\n$legacyNotes"
+                return cached
             }
-            notesFile.writeText(initialContents, Charsets.UTF_8)
+
+            val raw = notesFile.readText(Charsets.UTF_8)
+            val snapshot = NotesFileCache(
+                path = path,
+                lastModified = modified,
+                length = length,
+                raw = raw,
+                parsed = parseNotes(raw),
+            )
+            notesFileCache = snapshot
+            return snapshot
         }
-        return notesFile.readText(Charsets.UTF_8)
     }
 
     private fun readHeadersRaw(): String
@@ -96,6 +146,22 @@ class MotivationNoteStore(
             return DEFAULT_HEADERS_RAW
         }
         return storedHeaders
+    }
+
+    private fun parsedHeaders(raw: String): List<String>
+    {
+        val rawHash = raw.hashCode()
+        synchronized(CACHE_LOCK)
+        {
+            val cached = headersCache
+            if (cached != null && cached.rawHash == rawHash && cached.raw == raw)
+            {
+                return cached.parsed
+            }
+            val parsed = parseHeaders(raw)
+            headersCache = HeadersCache(rawHash, raw, parsed)
+            return parsed
+        }
     }
 
     private fun ensureFilesDirectory()
@@ -116,6 +182,13 @@ class MotivationNoteStore(
         private const val KEY_HEADERS = "motivation_headers_raw"
         private const val LEGACY_ENGLISH_HEADER = "Pachu's wonderment"
         private const val LEGACY_KANNADA_SPELLING = "ಕ್ಷಿತಿಜಾಳ"
+        private val CACHE_LOCK = Any()
+
+        @Volatile
+        private var notesFileCache: NotesFileCache? = null
+
+        @Volatile
+        private var headersCache: HeadersCache? = null
 
         private val NOTES_FILE_INSTRUCTIONS = """
 # Lines starting with # are ignored.

@@ -262,7 +262,7 @@ class RoutineRowsFactory(
             row.id == "coding" || row.id.startsWith("code_") ->
                 TaskBadge(R.drawable.ic_vec_terminal)
             row.id == "journal" -> TaskBadge(R.drawable.ic_vec_journal)
-            else -> TaskBadge(R.drawable.ic_vec_game)
+            else -> TaskBadge(R.drawable.ic_vec_spark)
         }
     }
 

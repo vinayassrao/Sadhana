@@ -110,7 +110,19 @@ object WidgetPhotoRenderer
         }
         source.recycle()
 
-        val canvas = Canvas(output)
+        val compact = Bitmap.createBitmap(
+            output.width,
+            output.height,
+            Bitmap.Config.RGB_565,
+        )
+        val canvas = Canvas(compact)
+        canvas.drawColor(theme.background)
+        canvas.drawBitmap(
+            output,
+            0f,
+            0f,
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG),
+        )
         val scrim = Paint(Paint.ANTI_ALIAS_FLAG)
         scrim.color = Color.argb(
             (theme.scrimOpacity * 255f).toInt().coerceIn(0, 255),
@@ -118,8 +130,9 @@ object WidgetPhotoRenderer
             0,
             0,
         )
-        canvas.drawRect(0f, 0f, output.width.toFloat(), output.height.toFloat(), scrim)
-        return output
+        canvas.drawRect(0f, 0f, compact.width.toFloat(), compact.height.toFloat(), scrim)
+        output.recycle()
+        return compact
     }
 
     private fun decodeSource(path: String, maxEdge: Int?): Bitmap?

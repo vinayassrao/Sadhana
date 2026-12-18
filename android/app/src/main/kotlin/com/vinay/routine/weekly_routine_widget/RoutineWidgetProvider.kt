@@ -21,6 +21,13 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+private data class InteractiveWidgetState(
+    val theme: WidgetTheme,
+    val weekDays: List<LocalDate>,
+)
 
 class RoutineWidgetProvider : AppWidgetProvider()
 {
@@ -43,16 +50,19 @@ class RoutineWidgetProvider : AppWidgetProvider()
             Intent.ACTION_TIMEZONE_CHANGED ->
             {
                 refreshAll(context)
-                ReminderScheduler.rescheduleAll(context)
+                rescheduleRemindersAsync(context)
             }
             SchemaKeys.ACTION_SELECT_DAY ->
             {
                 val date = intent.getStringExtra("date")
                 if (InputSanitizer.isValidDateKey(date) && date != null)
                 {
-                    SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
-                        .writeString(SchemaKeys.KEY_WIDGET_DATE, date)
-                    refreshAll(context)
+                    val store = SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
+                    if (store.readString(SchemaKeys.KEY_WIDGET_DATE) != date)
+                    {
+                        store.writeString(SchemaKeys.KEY_WIDGET_DATE, date)
+                    }
+                    refreshInteractive(context)
                 }
             }
             SchemaKeys.ACTION_TOGGLE_FILTER ->
@@ -60,18 +70,19 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 val showAll = intent.getBooleanExtra("showAll", false)
                 SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
                     .writeString(SchemaKeys.KEY_WIDGET_SHOW_ALL, showAll.toString())
-                refreshAll(context)
+                refreshInteractive(context)
             }
             SchemaKeys.ACTION_TOGGLE_MODE ->
             {
-                val date = intent.getStringExtra("date")
                 val mode = intent.getStringExtra("mode")
-                if (InputSanitizer.isValidDateKey(date) && date != null &&
-                    mode != null && RoutineRepository.create(context).toggleMode(date, mode) != null
+                val store = SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
+                val date = selectedDateForCurrentWeek(store).format(DATE_KEY_FORMAT)
+                if (mode != null &&
+                    RoutineRepository.create(context).toggleMode(date, mode) != null
                 )
                 {
-                    refreshAll(context)
-                    ReminderScheduler.rescheduleAll(context)
+                    refreshInteractive(context)
+                    rescheduleRemindersAsync(context)
                 }
             }
             SchemaKeys.ACTION_WIDGET_ROW ->
@@ -112,25 +123,36 @@ class RoutineWidgetProvider : AppWidgetProvider()
             "task" ->
             {
                 repo.toggleDone(date, id)
-                refreshAll(context)
-                ReminderScheduler.rescheduleAll(context)
+                refreshInteractive(context)
+                rescheduleRemindersAsync(context)
             }
             "group_done" ->
             {
                 repo.toggleGroupDone(date, id)
-                refreshAll(context)
-                ReminderScheduler.rescheduleAll(context)
+                refreshInteractive(context)
+                rescheduleRemindersAsync(context)
             }
             "group" ->
             {
                 repo.toggleExpanded(date, id)
-                refreshAll(context)
+                refreshInteractive(context)
             }
         }
     }
 
     companion object
     {
+        private val reminderExecutor: ExecutorService = Executors.newSingleThreadExecutor(
+            {
+                task ->
+                Thread(task, "sadhana-reminder-rescheduler").apply(
+                    {
+                        isDaemon = true
+                    },
+                )
+            },
+        )
+
         fun refreshAll(context: Context)
         {
             val manager = AppWidgetManager.getInstance(context)
@@ -142,6 +164,38 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 updateOne(context, manager, repo, id)
             }
             notifyListChanged(manager, ids)
+        }
+
+        fun refreshInteractive(context: Context)
+        {
+            val manager = AppWidgetManager.getInstance(context)
+            val component = ComponentName(context, RoutineWidgetProvider::class.java)
+            val ids = manager.getAppWidgetIds(component)
+            val repo = RoutineRepository.create(context)
+            val store = SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
+            for (id in ids)
+            {
+                val views = RemoteViews(context.packageName, R.layout.widget_routine)
+                applyInteractiveState(context, views, repo, store, false)
+                manager.partiallyUpdateAppWidget(id, views)
+            }
+            notifyListChanged(manager, ids)
+        }
+
+        fun selectedWidgetDate(context: Context): String
+        {
+            val store = SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
+            return selectedDateForCurrentWeek(store).format(DATE_KEY_FORMAT)
+        }
+
+        fun rescheduleRemindersAsync(context: Context)
+        {
+            val applicationContext = context.applicationContext
+            reminderExecutor.execute(
+                {
+                    ReminderScheduler.rescheduleAll(applicationContext)
+                },
+            )
         }
 
         // Kept for minSdk 26..30 compatibility; API 36 deprecated RemoteViewsService
@@ -157,6 +211,116 @@ class RoutineWidgetProvider : AppWidgetProvider()
             views.setRemoteAdapter(R.id.task_list, serviceIntent)
         }
 
+        private fun applyInteractiveState(
+            context: Context,
+            views: RemoteViews,
+            repo: RoutineRepository,
+            store: KeyValueStore,
+            bindModeActions: Boolean,
+        ): InteractiveWidgetState
+        {
+            val selected = selectedDateForCurrentWeek(store)
+            val selectedKey = selected.format(DATE_KEY_FORMAT)
+            val showAll = store.readString(SchemaKeys.KEY_WIDGET_SHOW_ALL).toBoolean()
+            val theme = WidgetTheme.read(store.readString(SchemaKeys.KEY_THEME))
+            val weekDays = WidgetWeekRange.daysFor(selected)
+            val weekProgress = weekDays.map(
+                {
+                    day -> WidgetRowProjector.progress(repo, day.format(DATE_KEY_FORMAT))
+                },
+            )
+            val selectedIndex = weekDays.indexOf(selected)
+            val (done, total) = weekProgress[selectedIndex]
+            val percentage = if (total == 0) 0 else done * 100 / total
+            views.setTextViewText(
+                R.id.widget_date,
+                (
+                    selected.format(DateTimeFormatter.ofPattern("EEE · d MMM", Locale.US)) +
+                        " · ${repo.completedDayStreak(selected)}D"
+                    ).uppercase(Locale.US),
+            )
+            views.setTextViewText(R.id.widget_progress, "$percentage%")
+            views.setTextViewText(R.id.widget_progress_count, "$done OF $total")
+
+            for (index in weekDays.indices)
+            {
+                val day = weekDays[index]
+                val (dayDone, dayTotal) = weekProgress[index]
+                views.setImageViewBitmap(
+                    dayRingIds[index],
+                    WidgetIconRenderer.weekDashBitmap(
+                        context,
+                        dayLetters[index],
+                        dayDone,
+                        dayTotal,
+                        day == selected,
+                        theme,
+                    ),
+                )
+            }
+
+            val remainingActive = !showAll
+            val allActive = showAll
+            views.setTextColor(
+                R.id.widget_filter_remaining,
+                if (remainingActive) theme.accent else theme.mutedText,
+            )
+            views.setTextColor(
+                R.id.widget_filter_all,
+                if (allActive) theme.accent else theme.mutedText,
+            )
+            views.setTextViewText(
+                R.id.widget_filter_remaining,
+                activeTabText("REMAINING", remainingActive),
+            )
+            views.setTextViewText(
+                R.id.widget_filter_all,
+                activeTabText("ALL", allActive),
+            )
+
+            val meta = repo.metaFor(selectedKey)
+            setModePill(
+                context,
+                views,
+                theme,
+                "fasting",
+                meta.fasting,
+                R.id.widget_mode_fasting,
+                R.id.widget_mode_fasting_label,
+                R.id.widget_mode_fasting_icon,
+                R.drawable.ic_vec_tulsi,
+                bindModeActions,
+            )
+            setModePill(
+                context,
+                views,
+                theme,
+                "sankashti",
+                meta.sankashti,
+                R.id.widget_mode_sankashti,
+                R.id.widget_mode_sankashti_label,
+                R.id.widget_mode_sankashti_icon,
+                R.drawable.ic_vec_temple,
+                bindModeActions,
+            )
+            setModePill(
+                context,
+                views,
+                theme,
+                "contest",
+                meta.contest,
+                R.id.widget_mode_contest,
+                R.id.widget_mode_contest_label,
+                R.id.widget_mode_contest_icon,
+                R.drawable.ic_vec_trophy,
+                bindModeActions,
+            )
+            return InteractiveWidgetState(
+                theme,
+                weekDays,
+            )
+        }
+
         private fun updateOne(
             context: Context,
             manager: AppWidgetManager,
@@ -166,23 +330,9 @@ class RoutineWidgetProvider : AppWidgetProvider()
         {
             val views = RemoteViews(context.packageName, R.layout.widget_routine)
             val store = SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
-            val today = LocalDate.now()
-            val currentWeekStart = WidgetWeekRange.start(today)
-            val savedSelection = selectedDate(store)
-            val selected = if (savedSelection.isBefore(currentWeekStart) ||
-                savedSelection.isAfter(currentWeekStart.plusDays(6))
-            )
-            {
-                today
-            }
-            else
-            {
-                savedSelection
-            }
-            val selectedKey = selected.format(DATE_KEY_FORMAT)
-            store.writeString(SchemaKeys.KEY_WIDGET_DATE, selectedKey)
-            val showAll = store.readString(SchemaKeys.KEY_WIDGET_SHOW_ALL).toBoolean()
-            val theme = WidgetTheme.read(store.readString(SchemaKeys.KEY_THEME))
+            val state = applyInteractiveState(context, views, repo, store, true)
+            val theme = state.theme
+            val weekDays = state.weekDays
             val motivationSlide = try
             {
                 MotivationNoteStore(store, context.filesDir).currentSlide(LocalDateTime.now())
@@ -208,28 +358,10 @@ class RoutineWidgetProvider : AppWidgetProvider()
                     android.view.View.VISIBLE
                 },
             )
-            val weekDays = WidgetWeekRange.daysFor(selected)
-            val weekProgress = weekDays.map(
-                {
-                    day -> WidgetRowProjector.progress(repo, day.format(DATE_KEY_FORMAT))
-                },
-            )
-            val selectedIndex = weekDays.indexOf(selected)
-            val (done, total) = weekProgress[selectedIndex]
-            val percentage = if (total == 0) 0 else done * 100 / total
-            views.setTextViewText(
-                R.id.widget_date,
-                (
-                    selected.format(DateTimeFormatter.ofPattern("EEE · d MMM", Locale.US)) +
-                        " · ${repo.completedDayStreak(selected)}D"
-                    ).uppercase(Locale.US),
-            )
             views.setImageViewBitmap(
                 R.id.widget_title,
                 WidgetIconRenderer.renderTitleBitmap(context, "Sadhana", theme.text, 20f),
             )
-            views.setTextViewText(R.id.widget_progress, "$percentage%")
-            views.setTextViewText(R.id.widget_progress_count, "$done OF $total")
             views.setInt(
                 R.id.widget_header_divider,
                 "setBackgroundColor",
@@ -286,21 +418,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
             {
                 val day = weekDays[index]
                 val dayKey = day.format(DATE_KEY_FORMAT)
-                val (dayDone, dayTotal) = weekProgress[index]
-                val ringId = dayRingIds[index]
                 val tileId = dayTileIds[index]
-                val isSelected = day == selected
-                views.setImageViewBitmap(
-                    ringId,
-                    WidgetIconRenderer.weekDashBitmap(
-                        context,
-                        dayLetters[index],
-                        dayDone,
-                        dayTotal,
-                        isSelected,
-                        theme,
-                    ),
-                )
                 val dayIntent = Intent(context, RoutineWidgetProvider::class.java)
                 dayIntent.action = SchemaKeys.ACTION_SELECT_DAY
                 dayIntent.putExtra("date", dayKey)
@@ -314,66 +432,10 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 views.setOnClickPendingIntent(tileId, dayPending)
             }
 
-            val remainingActive = !showAll
-            val allActive = showAll
-            views.setTextColor(
-                R.id.widget_filter_remaining,
-                if (remainingActive) theme.accent else theme.mutedText,
-            )
-            views.setTextColor(
-                R.id.widget_filter_all,
-                if (allActive) theme.accent else theme.mutedText,
-            )
-            views.setTextViewText(
-                R.id.widget_filter_remaining,
-                activeTabText("REMAINING", remainingActive),
-            )
-            views.setTextViewText(
-                R.id.widget_filter_all,
-                activeTabText("ALL", allActive),
-            )
             val remainingIntent = filterIntent(context, false)
             val allIntent = filterIntent(context, true)
             views.setOnClickPendingIntent(R.id.widget_filter_remaining, remainingIntent)
             views.setOnClickPendingIntent(R.id.widget_filter_all, allIntent)
-
-            val meta = repo.metaFor(selectedKey)
-            setModePill(
-                context,
-                views,
-                theme,
-                selectedKey,
-                "fasting",
-                meta.fasting,
-                R.id.widget_mode_fasting,
-                R.id.widget_mode_fasting_label,
-                R.id.widget_mode_fasting_icon,
-                R.drawable.ic_vec_tulsi,
-            )
-            setModePill(
-                context,
-                views,
-                theme,
-                selectedKey,
-                "sankashti",
-                meta.sankashti,
-                R.id.widget_mode_sankashti,
-                R.id.widget_mode_sankashti_label,
-                R.id.widget_mode_sankashti_icon,
-                R.drawable.ic_vec_temple,
-            )
-            setModePill(
-                context,
-                views,
-                theme,
-                selectedKey,
-                "contest",
-                meta.contest,
-                R.id.widget_mode_contest,
-                R.id.widget_mode_contest_label,
-                R.id.widget_mode_contest_icon,
-                R.drawable.ic_vec_trophy,
-            )
 
             val serviceIntent = Intent(context, RoutineWidgetService::class.java)
             serviceIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
@@ -409,11 +471,10 @@ class RoutineWidgetProvider : AppWidgetProvider()
             val addIntent = Intent(context, WidgetActionActivity::class.java)
             addIntent.action = SchemaKeys.ACTION_ADD
             addIntent.putExtra("kind", "add")
-            addIntent.putExtra("date", selectedKey)
-            addIntent.data = Uri.parse("sadhana://widget/add/$selectedKey")
+            addIntent.data = Uri.parse("sadhana://widget/add")
             val add = PendingIntent.getActivity(
                 context,
-                selectedKey.hashCode() xor 4,
+                4,
                 addIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
@@ -437,13 +498,13 @@ class RoutineWidgetProvider : AppWidgetProvider()
             context: Context,
             views: RemoteViews,
             theme: WidgetTheme,
-            date: String,
             mode: String,
             enabled: Boolean,
             pillId: Int,
             labelId: Int,
             iconId: Int,
             iconRes: Int,
+            bindAction: Boolean,
         )
         {
             val background = if (enabled)
@@ -470,18 +531,20 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 if (enabled) R.drawable.widget_filter_pill else R.drawable.widget_mode_outline,
             )
             setPillBackground(views, pillId, background)
-            val intent = Intent(context, RoutineWidgetProvider::class.java)
-            intent.action = SchemaKeys.ACTION_TOGGLE_MODE
-            intent.putExtra("mode", mode)
-            intent.putExtra("date", date)
-            intent.data = Uri.parse("sadhana://widget/mode/$date/$mode")
-            val pending = PendingIntent.getBroadcast(
-                context,
-                "$date|$mode".hashCode(),
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            views.setOnClickPendingIntent(pillId, pending)
+            if (bindAction)
+            {
+                val intent = Intent(context, RoutineWidgetProvider::class.java)
+                intent.action = SchemaKeys.ACTION_TOGGLE_MODE
+                intent.putExtra("mode", mode)
+                intent.data = Uri.parse("sadhana://widget/mode/$mode")
+                val pending = PendingIntent.getBroadcast(
+                    context,
+                    mode.hashCode(),
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                views.setOnClickPendingIntent(pillId, pending)
+            }
         }
 
         private fun setPillBackground(views: RemoteViews, viewId: Int, color: Int)
@@ -554,6 +617,29 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 return LocalDate.parse(raw, DATE_KEY_FORMAT)
             }
             return LocalDate.now()
+        }
+
+        private fun selectedDateForCurrentWeek(store: KeyValueStore): LocalDate
+        {
+            val today = LocalDate.now()
+            val currentWeekStart = WidgetWeekRange.start(today)
+            val savedSelection = selectedDate(store)
+            val selected = if (savedSelection.isBefore(currentWeekStart) ||
+                savedSelection.isAfter(currentWeekStart.plusDays(6))
+            )
+            {
+                today
+            }
+            else
+            {
+                savedSelection
+            }
+            val selectedKey = selected.format(DATE_KEY_FORMAT)
+            if (store.readString(SchemaKeys.KEY_WIDGET_DATE) != selectedKey)
+            {
+                store.writeString(SchemaKeys.KEY_WIDGET_DATE, selectedKey)
+            }
+            return selected
         }
 
         private fun activeTabText(value: String, active: Boolean): CharSequence
