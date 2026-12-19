@@ -8,11 +8,15 @@ import android.app.TimePickerDialog
 import android.content.DialogInterface
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
 import android.text.InputType
 import android.view.ContextThemeWrapper
+import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.CheckBox
@@ -20,6 +24,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TimePicker
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import java.util.Calendar
 import java.time.LocalDate
 
@@ -139,17 +144,6 @@ class WidgetActionActivity : Activity()
             {
                 handleRemindTap(repo, date, id)
             }
-            "delete_custom" ->
-            {
-                if (id != null && repo.isCustomTask(date, id))
-                {
-                    showDeleteCustomDialog(repo, date, id)
-                }
-                else
-                {
-                    closeQuietly()
-                }
-            }
             else ->
             {
                 closeQuietly()
@@ -254,29 +248,130 @@ class WidgetActionActivity : Activity()
     private fun showAddCustomDialog(repo: RoutineRepository, date: String)
     {
         val ctx = themedContext()
+        val widgetTheme = WidgetTheme.read(
+            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
+                .readString(SchemaKeys.KEY_THEME),
+        )
         val input = buildTextInput(ctx, "Task or list name (e.g. Grocery)")
         val isListBox = CheckBox(ctx)
-        isListBox.text = "Expandable list (with sub-items)"
+        isListBox.text = "As checklist"
+        val addButton = Button(ctx)
+        addButton.text = "Add task"
+        addButton.setTextColor(
+            if (ColorUtils.calculateLuminance(widgetTheme.accent) > 0.62)
+            {
+                Color.BLACK
+            }
+            else
+            {
+                Color.WHITE
+            },
+        )
+        addButton.backgroundTintList = ColorStateList.valueOf(widgetTheme.accent)
+
+        val extraTasksSection = LinearLayout(ctx)
+        extraTasksSection.orientation = LinearLayout.VERTICAL
+        val extraTasksTitle = TextView(ctx)
+        extraTasksTitle.text = "Extra tasks"
+        extraTasksTitle.textSize = 12f
+        extraTasksTitle.setTextColor(widgetTheme.mutedText)
+        extraTasksSection.addView(
+            extraTasksTitle,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        val extraTasksList = LinearLayout(ctx)
+        extraTasksList.orientation = LinearLayout.VERTICAL
+        extraTasksSection.addView(
+            extraTasksList,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
 
         val box = LinearLayout(ctx)
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(20), dp(12), dp(20), dp(4))
         box.addView(input)
         box.addView(isListBox)
+        val addButtonParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(44),
+        )
+        addButtonParams.topMargin = dp(6)
+        box.addView(addButton, addButtonParams)
+        val extraTasksParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        )
+        extraTasksParams.topMargin = dp(12)
+        box.addView(extraTasksSection, extraTasksParams)
 
-        val onAdd = object : DialogInterface.OnClickListener
+        fun renderExtraTasks()
         {
-            override fun onClick(dialog: DialogInterface?, which: Int)
+            extraTasksList.removeAllViews()
+            val tasks = repo.customTasksFor(date)
+            extraTasksSection.visibility = if (tasks.isEmpty()) View.GONE else View.VISIBLE
+            for ((taskId, title) in tasks)
             {
-                repo.addCustom(date, input.text.toString(), isListBox.isChecked)
-                RoutineWidgetProvider.refreshInteractive(this@WidgetActionActivity)
+                val row = LinearLayout(ctx)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.gravity = Gravity.CENTER_VERTICAL
+                val titleView = TextView(ctx)
+                titleView.text = title
+                titleView.setTextColor(widgetTheme.text)
+                val titleParams = LinearLayout.LayoutParams(0, dp(40), 1f)
+                row.addView(titleView, titleParams)
+                val removeButton = Button(ctx)
+                removeButton.text = "Remove"
+                removeButton.textSize = 12f
+                removeButton.isAllCaps = false
+                removeButton.minHeight = 0
+                removeButton.minWidth = 0
+                removeButton.setPadding(dp(8), 0, dp(8), 0)
+                removeButton.setTextColor(widgetTheme.accent)
+                removeButton.backgroundTintList = ColorStateList.valueOf(widgetTheme.surface)
+                removeButton.setOnClickListener(
+                    {
+                        repo.removeCustom(date, taskId)
+                        RoutineWidgetProvider.refreshInteractive(this@WidgetActionActivity)
+                        RoutineWidgetProvider.rescheduleRemindersAsync(this@WidgetActionActivity)
+                        renderExtraTasks()
+                    },
+                )
+                row.addView(
+                    removeButton,
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        dp(36),
+                    ),
+                )
+                extraTasksList.addView(
+                    row,
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ),
+                )
             }
         }
+        addButton.setOnClickListener(
+            {
+                repo.addCustom(date, input.text.toString(), isListBox.isChecked)
+                input.text.clear()
+                RoutineWidgetProvider.refreshInteractive(this@WidgetActionActivity)
+                renderExtraTasks()
+            },
+        )
+        renderExtraTasks()
 
         val dialog = AlertDialog.Builder(ctx)
-            .setTitle("Add for today")
+            .setTitle("Add extra tasks")
             .setView(box)
-            .setPositiveButton("Add", onAdd)
+            .setPositiveButton("Done", null)
             .setNegativeButton("Cancel", null)
             .create()
 
@@ -319,30 +414,6 @@ class WidgetActionActivity : Activity()
         trackDialog(dialog)
         dialog.show()
         input.requestFocus()
-    }
-
-    private fun showDeleteCustomDialog(repo: RoutineRepository, date: String, id: String)
-    {
-        val title = repo.titleFor(date, id) ?: "task"
-        val dialog = AlertDialog.Builder(themedContext())
-            .setTitle("Remove $title?")
-            .setPositiveButton(
-                "Remove",
-                object : DialogInterface.OnClickListener
-                {
-                    override fun onClick(dialog: DialogInterface?, which: Int)
-                    {
-                        repo.removeCustom(date, id)
-                        RoutineWidgetProvider.refreshInteractive(this@WidgetActionActivity)
-                        RoutineWidgetProvider.rescheduleRemindersAsync(this@WidgetActionActivity)
-                    }
-                },
-            )
-            .setNegativeButton("Cancel", null)
-            .create()
-        attachCloseOnDismiss(dialog)
-        trackDialog(dialog)
-        dialog.show()
     }
 
     private fun showRemindDialog(repo: RoutineRepository, date: String, id: String)

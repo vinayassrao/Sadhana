@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputFilter
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -27,6 +28,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.switchmaterial.SwitchMaterial
+import androidx.core.widget.doAfterTextChanged
 import java.util.Locale
 
 private data class SymbolPickerItem(
@@ -427,6 +429,12 @@ class TaskEditorActivity : AppCompatActivity()
         title.setTypeface(title.typeface, Typeface.BOLD)
         pickerRoot.addView(title, matchWrap())
 
+        val searchInput = EditText(this)
+        searchInput.hint = "Search symbols..."
+        searchInput.inputType = InputType.TYPE_CLASS_TEXT
+        styleEditText(searchInput)
+        pickerRoot.addView(searchInput, matchWrap(top = 10))
+
         val filterScroll = HorizontalScrollView(this)
         filterScroll.isHorizontalScrollBarEnabled = false
         val filterRow = LinearLayout(this)
@@ -531,7 +539,8 @@ class TaskEditorActivity : AppCompatActivity()
                 filterRow.addView(pill, pillParams)
             }
 
-            val symbols = if (featuredSelected)
+            val query = searchInput.text.toString()
+            val symbols = if (featuredSelected && query.isBlank())
             {
                 featuredKeys.map(
                     {
@@ -545,20 +554,23 @@ class TaskEditorActivity : AppCompatActivity()
             }
             else
             {
-                selectedCategory?.let(
+                SymbolCatalog.search(
+                    query,
+                    if (featuredSelected) null else selectedCategory,
+                ).map(
                     {
-                        category ->
-                        SymbolCatalog.byCategory(category).map(
-                            {
-                                symbol -> SymbolPickerItem(symbol.key, symbol.label)
-                            },
-                        )
+                        symbol -> SymbolPickerItem(symbol.key, symbol.label)
                     },
-                ).orEmpty()
+                )
             }
             renderSymbolGrid(grid, symbols, dialog)
         }
 
+        searchInput.doAfterTextChanged(
+            {
+                renderPicker()
+            },
+        )
         renderPicker()
         dialog.show()
     }
@@ -707,18 +719,21 @@ class TaskEditorActivity : AppCompatActivity()
         )
         for ((day, label) in weekdays)
         {
-            val button = TextView(this)
-            button.text = label
-            button.gravity = Gravity.CENTER
-            button.textSize = 12f
-            button.setTypeface(button.typeface, Typeface.BOLD)
+            val button = ImageView(this)
+            button.scaleType = ImageView.ScaleType.CENTER_INSIDE
             button.contentDescription = weekdayNames[day]
             button.isClickable = true
             button.isFocusable = true
             val isSelected = selectedDays.contains(day)
-            button.background = StudioWeekdayStyle.background(this, theme, isSelected)
-            button.setTextColor(
-                if (isSelected) contrastColor(theme.accent) else theme.mutedText,
+            button.setImageBitmap(
+                WidgetIconRenderer.weekDashBitmap(
+                    this,
+                    label,
+                    0,
+                    0,
+                    isSelected,
+                    theme,
+                ),
             )
             button.setOnClickListener(
                 {
@@ -729,17 +744,7 @@ class TaskEditorActivity : AppCompatActivity()
                     renderWeekdayChips()
                 },
             )
-            val params = LinearLayout.LayoutParams(0, dp(36), 1f)
-            if (weekdayChips.childCount > 0)
-            {
-                params.marginStart = dp(2)
-            }
-            val cell = FrameLayout(this)
-            cell.addView(
-                button,
-                FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER),
-            )
-            weekdayChips.addView(cell, params)
+            weekdayChips.addView(button, LinearLayout.LayoutParams(0, dp(40), 1f))
         }
     }
 

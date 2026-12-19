@@ -466,6 +466,27 @@ class RoutineRepository(private val store: KeyValueStore)
         return false
     }
 
+    fun customTasksFor(date: String): List<Pair<String, String>>
+    {
+        if (!InputSanitizer.isValidDateKey(date))
+        {
+            return emptyList()
+        }
+        val entries = readObject(SchemaKeys.KEY_CUSTOM).optJSONArray(date) ?: return emptyList()
+        val tasks = ArrayList<Pair<String, String>>()
+        for (index in 0 until entries.length())
+        {
+            val entry = entries.optJSONObject(index) ?: continue
+            val id = entry.optString("id")
+            val title = entry.optString("title")
+            if (id.startsWith("c_") && title.isNotBlank())
+            {
+                tasks.add(id to title)
+            }
+        }
+        return tasks
+    }
+
     fun toggleDone(date: String, id: String)
     {
         if (!InputSanitizer.isValidDateKey(date) || id.isEmpty())

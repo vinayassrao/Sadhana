@@ -140,7 +140,6 @@ class RoutineRowsFactory(
         views.setViewVisibility(R.id.row_reminder, View.VISIBLE)
         views.setViewVisibility(R.id.row_bell, View.VISIBLE)
         views.setViewVisibility(R.id.row_bell_time, View.VISIBLE)
-        views.setViewVisibility(R.id.row_delete, View.GONE)
 
         if (row.kind == WidgetRowProjector.ROW_ADD_SUB)
         {
@@ -236,13 +235,6 @@ class RoutineRowsFactory(
             views.setViewPadding(R.id.row_bell_time, 0, 0, 0, 0)
         }
         bindDialogAction(views, R.id.row_reminder, "remind", row.date, row.id)
-        if (row.id.startsWith("c_") && row.kind != WidgetRowProjector.ROW_SUB)
-        {
-            views.setViewVisibility(R.id.row_delete, View.VISIBLE)
-            views.setImageViewResource(R.id.row_delete, R.drawable.ic_close)
-            views.setInt(R.id.row_delete, "setColorFilter", theme.mutedText)
-            bindDialogAction(views, R.id.row_delete, "delete_custom", row.date, row.id)
-        }
         return views
     }
 

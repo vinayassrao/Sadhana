@@ -141,6 +141,7 @@ class RoutineRepositoryTest
 
         repository.removeCustom(date, id)
 
+        assertTrue(repository.customTasksFor(date).isEmpty())
         assertFalse(planIds(repository.planFor(date)).contains(id))
         assertEquals(setOf("keep"), repository.doneSetFor(date))
         assertEquals(setOf("$date|keep"), repository.expandedSet())
@@ -148,6 +149,29 @@ class RoutineRepositoryTest
         assertNull(repository.reminderFor(date, subId))
         assertEquals("10:00", repository.reminderFor(date, "keep")?.time)
         assertEquals(1, repository.allReminders().optJSONObject(date)?.length() ?: 0)
+    }
+
+    @Test
+    fun customTasksForReturnsOnlyNamedTopLevelCustomTasks()
+    {
+        val date = "2026-02-25"
+        val custom = JSONArray()
+            .put(
+                JSONObject()
+                    .put("id", "c_reading")
+                    .put("title", "Reading")
+                    .put("subs", JSONArray().put(JSONObject().put("id", "c_reading_sub"))),
+            )
+            .put(JSONObject().put("id", "template_task").put("title", "Jogging"))
+            .put(JSONObject().put("id", "c_untitled").put("title", ""))
+        val store = InMemoryKeyValueStore()
+        store.writeString(SchemaKeys.KEY_CUSTOM, JSONObject().put(date, custom).toString())
+        val repository = RoutineRepository(store)
+
+        assertEquals(
+            listOf("c_reading" to "Reading"),
+            repository.customTasksFor(date),
+        )
     }
 
     @Test

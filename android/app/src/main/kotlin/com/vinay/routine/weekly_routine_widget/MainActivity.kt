@@ -110,7 +110,7 @@ class MainActivity : AppCompatActivity()
     private val themeCards = linkedMapOf<String, ThemeCardBinding>()
     private val themeFilterButtons = linkedMapOf<ThemeFilter, MaterialButton>()
     private val accentSwatches = linkedMapOf<Int, AccentSwatchBinding>()
-    private val routineWeekdayButtons = linkedMapOf<Int?, TextView>()
+    private val routineWeekdayButtons = linkedMapOf<Int?, ImageView>()
     private val accentPalettes = listOf(
         "solar_ember",
         "sacred_kumkum",
@@ -443,22 +443,20 @@ class MainActivity : AppCompatActivity()
         val weekdayRow = LinearLayout(this)
         weekdayRow.orientation = LinearLayout.HORIZONTAL
         val weekdays = listOf(
-            null to "All",
-            7 to "S",
-            1 to "M",
-            2 to "T",
-            3 to "W",
-            4 to "T",
-            5 to "F",
-            6 to "S",
+            Triple(null, "ALL", "All days"),
+            Triple(7, "S", "Sunday"),
+            Triple(1, "M", "Monday"),
+            Triple(2, "T", "Tuesday"),
+            Triple(3, "W", "Wednesday"),
+            Triple(4, "T", "Thursday"),
+            Triple(5, "F", "Friday"),
+            Triple(6, "S", "Saturday"),
         )
-        for ((day, label) in weekdays)
+        for ((day, _, contentDescription) in weekdays)
         {
-            val button = TextView(this)
-            button.text = label
-            button.gravity = Gravity.CENTER
-            button.textSize = 11f
-            button.setTypeface(button.typeface, Typeface.BOLD)
+            val button = ImageView(this)
+            button.scaleType = ImageView.ScaleType.CENTER_INSIDE
+            button.contentDescription = contentDescription
             button.isClickable = true
             button.isFocusable = true
             button.setOnClickListener(
@@ -468,27 +466,7 @@ class MainActivity : AppCompatActivity()
                     renderRoutineTasks()
                 },
             )
-            val buttonParams = if (day == null)
-            {
-                LinearLayout.LayoutParams(dp(28), dp(36))
-            }
-            else
-            {
-                LinearLayout.LayoutParams(0, dp(36), 1f)
-            }
-            if (day == null)
-            {
-                weekdayRow.addView(button, buttonParams)
-            }
-            else
-            {
-                val cell = FrameLayout(this)
-                cell.addView(
-                    button,
-                    FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER),
-                )
-                weekdayRow.addView(cell, buttonParams)
-            }
+            weekdayRow.addView(button, LinearLayout.LayoutParams(0, dp(40), 1f))
             routineWeekdayButtons[day] = button
         }
         val weekdayRowParams = matchWrap(top = 12)
@@ -547,14 +525,26 @@ class MainActivity : AppCompatActivity()
             {
                 (day, button) ->
                 val selected = day == selectedRoutineWeekday
-                button.background = StudioWeekdayStyle.background(
-                    this,
-                    theme,
-                    selected,
-                    pill = day == null,
-                )
-                button.setTextColor(
-                    if (selected) contrastColor(theme.accent) else theme.mutedText,
+                val label = when (day)
+                {
+                    null -> "ALL"
+                    7, 6 -> "S"
+                    1 -> "M"
+                    2 -> "T"
+                    3 -> "W"
+                    4 -> "T"
+                    5 -> "F"
+                    else -> ""
+                }
+                button.setImageBitmap(
+                    WidgetIconRenderer.weekDashBitmap(
+                        this,
+                        label,
+                        0,
+                        0,
+                        selected,
+                        theme,
+                    ),
                 )
             },
         )

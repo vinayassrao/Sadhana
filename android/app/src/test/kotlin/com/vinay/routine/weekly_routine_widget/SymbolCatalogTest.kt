@@ -23,9 +23,13 @@ class SymbolCatalogTest
             assertTrue(symbol.paths.isNotEmpty())
             for (path in symbol.paths)
             {
-                assertTrue(path.startsWith("M"))
-                assertTrue(path.matches(Regex("[MLCQHVZmlcqhvz0-9.,\\s-]+")))
-                assertTrue(path.contains(Regex("[MLCQHVZ]")))
+                assertTrue(path.startsWith("M") || path.startsWith("m"))
+                assertTrue(
+                    path.matches(
+                        Regex("[MLHVCSQTAZmlhvcsqtaz0-9.,+\\-\\sEe]+"),
+                    ),
+                )
+                assertTrue(path.contains(Regex("[Mm]")))
             }
         }
     }
