@@ -155,28 +155,57 @@ class RoutineRepository(private val store: KeyValueStore)
     fun metaFor(date: String): DayMeta
     {
         val value = readObject(SchemaKeys.KEY_META).optJSONObject(date)
-        return DayMeta(
-            fasting = value?.optBoolean("fasting") == true,
-            contest = value?.optBoolean("contest") == true,
-            sankashti = value?.optBoolean("sankashti") == true,
-        )
+            ?: return DayMeta()
+        val enabledModes = LinkedHashSet<String>()
+        val keys = value.keys()
+        while (keys.hasNext())
+        {
+            val key = keys.next()
+            if (value.optBoolean(key))
+            {
+                enabledModes.add(key)
+            }
+        }
+        return DayMeta(enabledModes = enabledModes)
     }
 
     fun toggleMode(date: String, mode: String): Boolean?
     {
-        if (!InputSanitizer.isValidDateKey(date) ||
-            mode !in setOf("fasting", "sankashti", "contest")
+        val validMode = RoutineTemplateStore(store).loadTemplate().modes.any(
+            {
+                it.id == mode
+            },
         )
+        if (!InputSanitizer.isValidDateKey(date) || !validMode)
         {
             return null
         }
         val all = readObject(SchemaKeys.KEY_META)
         val day = all.optJSONObject(date) ?: JSONObject()
         val enabled = !day.optBoolean(mode)
-        day.put(mode, enabled)
-        if (day.optBoolean("fasting") || day.optBoolean("contest") ||
-            day.optBoolean("sankashti")
-        )
+        if (enabled)
+        {
+            day.put(mode, true)
+        }
+        else
+        {
+            day.remove(mode)
+        }
+        val keysToRemove = ArrayList<String>()
+        val keys = day.keys()
+        while (keys.hasNext())
+        {
+            val key = keys.next()
+            if (!day.optBoolean(key))
+            {
+                keysToRemove.add(key)
+            }
+        }
+        for (key in keysToRemove)
+        {
+            day.remove(key)
+        }
+        if (day.length() > 0)
         {
             all.put(date, day)
         }

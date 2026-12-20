@@ -171,6 +171,83 @@ class RoutineTemplateStoreTest
         )
     }
 
+    @Test
+    fun withoutModeClearsOrphanedTaskRules()
+    {
+        val template = RoutineTemplate(
+            modes = listOf(
+                ModeDefinition("m_ekadashi", "Ekadashi", "tulsi"),
+                ModeDefinition("contest", "Contest", "trophy"),
+            ),
+            tasks = listOf(
+                TemplateTask(
+                    id = "ekadashi_puja",
+                    title = "Ekadashi Puja",
+                    subtitle = "Sacred",
+                    timeLabel = "Morning",
+                    symbolKey = "diya",
+                    daysOfWeek = (1..7).toSet(),
+                    modeRule = TaskModeRule.ONLY_WHEN_ON,
+                    modeId = "m_ekadashi",
+                ),
+                TemplateTask(
+                    id = "contest_task",
+                    title = "Contest",
+                    subtitle = "Tech",
+                    timeLabel = "Evening",
+                    symbolKey = "trophy",
+                    daysOfWeek = (1..7).toSet(),
+                    modeRule = TaskModeRule.ONLY_WHEN_ON,
+                    modeId = "contest",
+                ),
+            ),
+        )
+
+        val updated = template.withoutMode("m_ekadashi")
+
+        assertEquals(listOf("contest"), updated.modes.map(ModeDefinition::id))
+        val cleared = updated.tasks.first(
+            {
+                task -> task.id == "ekadashi_puja"
+            },
+        )
+        assertEquals(TaskModeRule.ALWAYS, cleared.modeRule)
+        assertEquals(null, cleared.modeId)
+        val preserved = updated.tasks.first(
+            {
+                task -> task.id == "contest_task"
+            },
+        )
+        assertEquals(TaskModeRule.ONLY_WHEN_ON, preserved.modeRule)
+        assertEquals("contest", preserved.modeId)
+    }
+
+    @Test
+    fun loadMigratesLegacyDefaultModeSymbols()
+    {
+        val store = InMemoryKeyValueStore()
+        val templateStore = RoutineTemplateStore(store)
+        val legacy = RoutineTemplateStore.defaultTemplate().copy(
+            modes = listOf(
+                ModeDefinition("fasting", "Fast", "water_drop"),
+                ModeDefinition("sankashti", "Sankashti", "crescent"),
+                ModeDefinition("contest", "Contest", "trophy"),
+            ),
+        )
+        templateStore.saveTemplate(legacy)
+
+        val loaded = templateStore.loadTemplate()
+
+        assertEquals(
+            mapOf(
+                "fasting" to "tulsi",
+                "sankashti" to "temple",
+                "contest" to "trophy",
+            ),
+            loaded.modes.associateBy(ModeDefinition::id, ModeDefinition::symbolKey),
+        )
+    }
+
     private fun templateTask(id: String, rule: TaskModeRule): TemplateTask
     {
         return TemplateTask(

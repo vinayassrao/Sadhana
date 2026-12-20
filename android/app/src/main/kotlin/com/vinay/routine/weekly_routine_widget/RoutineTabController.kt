@@ -29,6 +29,8 @@ class RoutineTabController(
     private val routineWeekdayButtons = linkedMapOf<Int?, ImageView>()
     private lateinit var routineAddButton: MaterialButton
     private lateinit var routineResetButton: MaterialButton
+    private lateinit var addModeButton: MaterialButton
+    private lateinit var modeListContainer: LinearLayout
     private lateinit var routineTaskList: LinearLayout
 
     fun buildRoutineSection(
@@ -66,6 +68,38 @@ class RoutineTabController(
         actionRow.addView(routineResetButton, resetParams)
         content.addView(actionRow, UiThemeKit.matchWrap(context, topDp = 14))
 
+        val modesHeader = LinearLayout(context)
+        modesHeader.orientation = LinearLayout.HORIZONTAL
+        modesHeader.gravity = Gravity.CENTER_VERTICAL
+        val modesTitle = routineTextLabel("Day Modes", 14f, true, theme.text)
+        modesHeader.addView(
+            modesTitle,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        addModeButton = MaterialButton(context)
+        addModeButton.text = "+ Add Mode"
+        addModeButton.isAllCaps = false
+        addModeButton.cornerRadius = dp(14)
+        addModeButton.minHeight = dp(34)
+        addModeButton.insetTop = 0
+        addModeButton.insetBottom = 0
+        addModeButton.textSize = 11f
+        addModeButton.setPadding(dp(10), 0, dp(10), 0)
+        addModeButton.setOnClickListener(
+            {
+                openModeEditor(null)
+            },
+        )
+        modesHeader.addView(
+            addModeButton,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)),
+        )
+        content.addView(modesHeader, UiThemeKit.matchWrap(context, topDp = 14))
+
+        modeListContainer = LinearLayout(context)
+        modeListContainer.orientation = LinearLayout.VERTICAL
+        content.addView(modeListContainer, UiThemeKit.matchWrap(context, topDp = 8))
+
         val weekdayRow = LinearLayout(context)
         weekdayRow.orientation = LinearLayout.HORIZONTAL
         val weekdays = listOf(
@@ -99,6 +133,7 @@ class RoutineTabController(
         routineTaskList = LinearLayout(context)
         routineTaskList.orientation = LinearLayout.VERTICAL
         content.addView(routineTaskList, UiThemeKit.matchWrap(context, topDp = 10))
+        renderModes()
         renderRoutineWeekdayButtons()
         renderRoutineTasks()
     }
@@ -114,8 +149,136 @@ class RoutineTabController(
         routineResetButton.setTextColor(theme.accent)
         routineResetButton.strokeWidth = dp(1)
         routineResetButton.setStrokeColor(ColorStateList.valueOf(UiThemeKit.hairline(theme.mutedText)))
+        addModeButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
+        addModeButton.setTextColor(theme.accent)
+        addModeButton.strokeWidth = dp(1)
+        addModeButton.setStrokeColor(ColorStateList.valueOf(UiThemeKit.hairline(theme.mutedText)))
+        renderModes()
         renderRoutineWeekdayButtons()
         renderRoutineTasks()
+    }
+
+    private fun renderModes()
+    {
+        modeListContainer.removeAllViews()
+        val modes = routineTemplate.modes
+        if (modes.isEmpty())
+        {
+            val empty = routineTextLabel("No day modes configured", 12f, false, theme.mutedText)
+            empty.setPadding(dp(4), dp(4), dp(4), dp(4))
+            modeListContainer.addView(empty, UiThemeKit.matchWrap(context))
+            return
+        }
+        val density = context.resources.displayMetrics.density
+        for (mode in modes)
+        {
+            val card = MaterialCardView(context)
+            card.radius = dp(14).toFloat()
+            card.cardElevation = 0f
+            card.strokeWidth = dp(1)
+            card.setCardBackgroundColor(theme.surface)
+            card.setStrokeColor(ColorStateList.valueOf(UiThemeKit.hairline(theme.mutedText)))
+
+            val row = LinearLayout(context)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.setPadding(dp(10), dp(8), dp(12), dp(8))
+
+            val badge = ImageView(context)
+            badge.setImageBitmap(
+                WidgetIconRenderer.symbolBadgeBitmap(
+                    context,
+                    mode.symbolKey,
+                    theme,
+                    completed = mode.pinnedToWidget,
+                    sizeDp = 30,
+                    iconDp = 15,
+                ),
+            )
+            row.addView(badge, LinearLayout.LayoutParams(dp(30), dp(30)))
+
+            val label = routineTextLabel(mode.label, 13f, true, theme.text)
+            val labelParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            labelParams.marginStart = dp(10)
+            row.addView(label, labelParams)
+
+            if (mode.pinnedToWidget)
+            {
+                val pinnedBadge = routineTextLabel("Pinned", 10f, true, theme.accent)
+                pinnedBadge.background = UiThemeKit.roundedBackground(
+                    Color.argb(
+                        24,
+                        Color.red(theme.accent),
+                        Color.green(theme.accent),
+                        Color.blue(theme.accent),
+                    ),
+                    8,
+                    density,
+                )
+                pinnedBadge.setPadding(dp(7), dp(3), dp(7), dp(3))
+                row.addView(
+                    pinnedBadge,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ),
+                )
+            }
+
+            card.addView(
+                row,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            card.setOnClickListener(
+                {
+                    openModeEditor(mode)
+                },
+            )
+            modeListContainer.addView(
+                card,
+                UiThemeKit.matchWrap(context, topDp = if (modeListContainer.childCount == 0) 0 else 6),
+            )
+        }
+    }
+
+    private fun openModeEditor(existingMode: ModeDefinition?)
+    {
+        val pinnedCount = routineTemplate.modes.count(ModeDefinition::pinnedToWidget)
+        val existingIds = routineTemplate.modes.map(ModeDefinition::id).toSet()
+        ModeEditorDialog.show(
+            context = context,
+            theme = theme,
+            existingMode = existingMode,
+            pinnedCount = pinnedCount,
+            existingModeIds = existingIds,
+            onSave =
+            {
+                savedMode ->
+                val updatedModes = routineTemplate.modes.toMutableList()
+                val existingIndex = updatedModes.indexOfFirst(
+                    {
+                        item -> item.id == savedMode.id
+                    },
+                )
+                if (existingIndex >= 0)
+                {
+                    updatedModes[existingIndex] = savedMode
+                }
+                else
+                {
+                    updatedModes.add(savedMode)
+                }
+                saveTemplate(routineTemplate.copy(modes = updatedModes))
+            },
+            onDelete =
+            {
+                deletedMode ->
+                saveTemplate(routineTemplate.withoutMode(deletedMode.id))
+            },
+        )
     }
 
     fun renderRoutineWeekdayButtons()

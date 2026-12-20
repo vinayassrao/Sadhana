@@ -253,6 +253,66 @@ class RoutineRepositoryTest
         assertEquals("08:00", repository.reminderFor(date, "jog")?.time)
     }
 
+    @Test
+    fun toggleCustomModePersistsAndFiltersPlanTasks()
+    {
+        val date = "2026-02-25"
+        val store = InMemoryKeyValueStore()
+        val templateStore = RoutineTemplateStore(store)
+        val customMode = ModeDefinition("m_ekadashi", "Ekadashi", "tulsi", true)
+        val template = RoutineTemplate(
+            modes = listOf(customMode),
+            tasks = listOf(
+                TemplateTask(
+                    id = "always",
+                    title = "Always",
+                    subtitle = "Morning",
+                    timeLabel = "Morning",
+                    symbolKey = "lotus",
+                    daysOfWeek = (1..7).toSet(),
+                ),
+                TemplateTask(
+                    id = "only_ekadashi",
+                    title = "Ekadashi Puja",
+                    subtitle = "Sacred",
+                    timeLabel = "Morning",
+                    symbolKey = "diya",
+                    daysOfWeek = (1..7).toSet(),
+                    modeRule = TaskModeRule.ONLY_WHEN_ON,
+                    modeId = "m_ekadashi",
+                ),
+                TemplateTask(
+                    id = "hide_ekadashi",
+                    title = "Regular Meal",
+                    subtitle = "Food",
+                    timeLabel = "Noon",
+                    symbolKey = "spark",
+                    daysOfWeek = (1..7).toSet(),
+                    modeRule = TaskModeRule.HIDE_WHEN_ON,
+                    modeId = "m_ekadashi",
+                ),
+            ),
+        )
+        templateStore.saveTemplate(template)
+        val repository = RoutineRepository(store)
+
+        val enabled = repository.toggleMode(date, "m_ekadashi")
+        assertEquals(true, enabled)
+        assertEquals(setOf("m_ekadashi"), repository.metaFor(date).enabledModes)
+        assertEquals(
+            listOf("always", "only_ekadashi"),
+            planIds(repository.planFor(date)),
+        )
+
+        val disabled = repository.toggleMode(date, "m_ekadashi")
+        assertEquals(false, disabled)
+        assertTrue(repository.metaFor(date).enabledModes.isEmpty())
+        assertEquals(
+            listOf("always", "hide_ekadashi"),
+            planIds(repository.planFor(date)),
+        )
+    }
+
     private fun planIds(plan: JSONArray): List<String>
     {
         val ids = ArrayList<String>(plan.length())

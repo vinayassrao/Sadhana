@@ -175,50 +175,62 @@
             android:orientation="horizontal">
 
             <LinearLayout
-                android:id="@+id/widget_mode_fasting"
+                android:id="@+id/widget_mode_0"
                 style="@style/WidgetModePill"
                 android:layout_width="0dp"
-                android:layout_weight="1">
+                android:layout_weight="1"
+                android:visibility="gone">
                 <ImageView
-                    android:id="@+id/widget_mode_fasting_icon"
-                    style="@style/WidgetModeIcon"
-                    android:src="@drawable/ic_vec_tulsi" />
+                    android:id="@+id/widget_mode_0_icon"
+                    style="@style/WidgetModeIcon" />
                 <TextView
-                    android:id="@+id/widget_mode_fasting_label"
-                    style="@style/WidgetModeLabel"
-                    android:text="FAST" />
+                    android:id="@+id/widget_mode_0_label"
+                    style="@style/WidgetModeLabel" />
             </LinearLayout>
 
             <LinearLayout
-                android:id="@+id/widget_mode_sankashti"
+                android:id="@+id/widget_mode_1"
                 style="@style/WidgetModePill"
                 android:layout_width="0dp"
                 android:layout_marginStart="8dp"
-                android:layout_weight="1">
+                android:layout_weight="1"
+                android:visibility="gone">
                 <ImageView
-                    android:id="@+id/widget_mode_sankashti_icon"
-                    style="@style/WidgetModeIcon"
-                    android:src="@drawable/ic_vec_temple" />
+                    android:id="@+id/widget_mode_1_icon"
+                    style="@style/WidgetModeIcon" />
                 <TextView
-                    android:id="@+id/widget_mode_sankashti_label"
-                    style="@style/WidgetModeLabel"
-                    android:text="SANKASHTI" />
+                    android:id="@+id/widget_mode_1_label"
+                    style="@style/WidgetModeLabel" />
             </LinearLayout>
 
             <LinearLayout
-                android:id="@+id/widget_mode_contest"
+                android:id="@+id/widget_mode_2"
                 style="@style/WidgetModePill"
                 android:layout_width="0dp"
                 android:layout_marginStart="8dp"
-                android:layout_weight="1">
+                android:layout_weight="1"
+                android:visibility="gone">
                 <ImageView
-                    android:id="@+id/widget_mode_contest_icon"
-                    style="@style/WidgetModeIcon"
-                    android:src="@drawable/ic_vec_trophy" />
+                    android:id="@+id/widget_mode_2_icon"
+                    style="@style/WidgetModeIcon" />
                 <TextView
-                    android:id="@+id/widget_mode_contest_label"
-                    style="@style/WidgetModeLabel"
-                    android:text="CONTEST" />
+                    android:id="@+id/widget_mode_2_label"
+                    style="@style/WidgetModeLabel" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/widget_mode_3"
+                style="@style/WidgetModePill"
+                android:layout_width="0dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:visibility="gone">
+                <ImageView
+                    android:id="@+id/widget_mode_3_icon"
+                    style="@style/WidgetModeIcon" />
+                <TextView
+                    android:id="@+id/widget_mode_3_label"
+                    style="@style/WidgetModeLabel" />
             </LinearLayout>
         </LinearLayout>
 

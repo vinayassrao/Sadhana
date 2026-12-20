@@ -89,6 +89,41 @@ data class RoutineTemplate(
     val tasks: List<TemplateTask>,
 )
 {
+    fun withoutMode(modeId: String): RoutineTemplate
+    {
+        val remainingModes = modes.filterNot(
+            {
+                mode -> mode.id == modeId
+            },
+        )
+        val cleanedTasks = tasks.map(
+            {
+                task ->
+                if (task.modeId == modeId)
+                {
+                    TemplateTask(
+                        id = task.id,
+                        title = task.title,
+                        subtitle = task.subtitle,
+                        timeLabel = task.timeLabel,
+                        symbolKey = task.symbolKey,
+                        daysOfWeek = task.daysOfWeek,
+                        sacred = task.sacred,
+                        modeRule = TaskModeRule.ALWAYS,
+                        modeId = null,
+                        subs = task.subs,
+                        detail = task.detail,
+                    )
+                }
+                else
+                {
+                    task
+                }
+            },
+        )
+        return RoutineTemplate(modes = remainingModes, tasks = cleanedTasks)
+    }
+
     fun tasksFor(dayOfWeek: Int, enabledModes: Set<String>): List<TemplateTask>
     {
         val modeIds = HashSet<String>()

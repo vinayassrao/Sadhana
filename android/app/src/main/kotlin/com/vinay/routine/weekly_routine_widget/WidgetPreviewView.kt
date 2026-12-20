@@ -22,6 +22,7 @@ class WidgetPreviewView(context: Context) : View(context)
     private var photo: Bitmap? = null
     private var motivationSlide: MotivationSlide? = null
     private var routineTasks = RoutineTemplateStore.defaultTemplate().tasks
+    private var routineModes = RoutineTemplateStore.defaultTemplate().modes
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
     fun update(
@@ -29,6 +30,7 @@ class WidgetPreviewView(context: Context) : View(context)
         nextPhoto: Bitmap?,
         nextMotivationSlide: MotivationSlide?,
         nextRoutineTasks: List<TemplateTask>? = null,
+        nextRoutineModes: List<ModeDefinition>? = null,
     )
     {
         theme = nextTheme
@@ -37,6 +39,10 @@ class WidgetPreviewView(context: Context) : View(context)
         if (nextRoutineTasks != null)
         {
             routineTasks = nextRoutineTasks.toList()
+        }
+        if (nextRoutineModes != null)
+        {
+            routineModes = nextRoutineModes.toList()
         }
         invalidate()
     }
@@ -239,27 +245,28 @@ class WidgetPreviewView(context: Context) : View(context)
 
     private fun drawModes(canvas: Canvas, left: Float, right: Float, top: Float, density: Float)
     {
-        val modes = arrayOf(
-            ModePreview("FAST", R.drawable.ic_vec_tulsi, false),
-            ModePreview("SANKASHTI", R.drawable.ic_vec_temple, true),
-            ModePreview("CONTEST", R.drawable.ic_vec_trophy, false),
-        )
-        val gap = 8f * density
-        val pillWidth = ((right - left) - gap * 2f) / modes.size
-        for (index in modes.indices)
+        val pinnedModes = routineModes.filter(ModeDefinition::pinnedToWidget).take(4)
+        if (pinnedModes.isEmpty())
         {
-            val mode = modes[index]
+            return
+        }
+        val gap = 8f * density
+        val pillWidth = ((right - left) - gap * (pinnedModes.size - 1)) / pinnedModes.size
+        for (index in pinnedModes.indices)
+        {
+            val mode = pinnedModes[index]
+            val enabled = index == 1 && pinnedModes.size > 1
             val start = left + index * (pillWidth + gap)
             val bounds = RectF(start, top, start + pillWidth, top + 32f * density)
-            paint.style = if (mode.enabled) Paint.Style.FILL else Paint.Style.STROKE
+            paint.style = if (enabled) Paint.Style.FILL else Paint.Style.STROKE
             paint.strokeWidth = density
-            paint.color = if (mode.enabled) theme.accent else alphaColor(theme.mutedText, 105)
+            paint.color = if (enabled) theme.accent else alphaColor(theme.mutedText, 105)
             canvas.drawRoundRect(bounds, 99f * density, 99f * density, paint)
-            val foreground = if (mode.enabled) UiThemeKit.contrastColor(theme.accent) else theme.mutedText
-            val icon = WidgetIconRenderer.tintedIconBitmap(
+            val foreground = if (enabled) UiThemeKit.contrastColor(theme.accent) else theme.mutedText
+            val icon = WidgetIconRenderer.tintedSymbolBitmap(
                 context,
-                mode.iconRes,
-                if (mode.enabled) foreground else theme.accent,
+                mode.symbolKey,
+                if (enabled) foreground else theme.accent,
                 14,
             )
             val iconSize = 14f * density
@@ -273,12 +280,12 @@ class WidgetPreviewView(context: Context) : View(context)
             )
             drawText(
                 canvas,
-                mode.label,
+                mode.label.uppercase(Locale.ROOT),
                 iconLeft + iconSize + 4f * density,
                 top + 21f * density,
                 8f * density,
                 foreground,
-                mode.enabled,
+                enabled,
                 mono = true,
             )
         }
@@ -547,11 +554,4 @@ class WidgetPreviewView(context: Context) : View(context)
             Typeface.create("serif", Typeface.NORMAL)
         }
     }
-
-    private data class ModePreview(
-        val label: String,
-        val iconRes: Int,
-        val enabled: Boolean,
-    )
-
 }

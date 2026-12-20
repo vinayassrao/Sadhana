@@ -173,6 +173,40 @@ object WidgetIconRenderer
         }
     }
 
+    fun tintedSymbolBitmap(
+        context: Context,
+        symbolKey: String,
+        tintColor: Int,
+        sizeDp: Int = 14,
+    ): Bitmap
+    {
+        require(sizeDp > 0)
+        val builtInDrawable = builtInSymbolDrawables[symbolKey]
+        if (builtInDrawable != null)
+        {
+            return tintedIconBitmap(context, builtInDrawable, tintColor, sizeDp)
+        }
+        val symbol = SymbolCatalog.byKey(symbolKey)
+            ?: return tintedIconBitmap(context, R.drawable.ic_vec_spark, tintColor, sizeDp)
+        val density = context.resources.displayMetrics.density
+        val key = SymbolBitmapKey(
+            symbolKey = symbol.key,
+            color = tintColor,
+            sizeDp = sizeDp,
+            iconDp = sizeDp,
+            densityBits = java.lang.Float.floatToIntBits(density),
+        )
+        return cachedBitmap(key)
+        {
+            createTintedSymbolBitmap(
+                symbol,
+                tintColor,
+                sizeDp,
+                density,
+            )
+        }
+    }
+
     fun tintedIconBitmap(
         context: Context,
         iconRes: Int,
@@ -475,6 +509,33 @@ object WidgetIconRenderer
         paint.strokeWidth = 1.7f
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeJoin = Paint.Join.ROUND
+        for (pathData in symbol.paths)
+        {
+            val path = PathParser.createPathFromPathData(pathData) ?: continue
+            canvas.drawPath(path, paint)
+        }
+        canvas.restore()
+        return bitmap
+    }
+
+    private fun createTintedSymbolBitmap(
+        symbol: RoutineSymbol,
+        tintColor: Int,
+        sizeDp: Int,
+        density: Float,
+    ): Bitmap
+    {
+        val sizePx = (sizeDp * density).toInt().coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.style = Paint.Style.STROKE
+        paint.color = tintColor
+        paint.strokeWidth = 1.9f
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        canvas.save()
+        canvas.scale(sizePx / 24f, sizePx / 24f)
         for (pathData in symbol.paths)
         {
             val path = PathParser.createPathFromPathData(pathData) ?: continue

@@ -21,8 +21,27 @@ class RoutineTemplateStore(private val store: KeyValueStore)
         {
             return resetToDefault()
         }
-        val migratedTasks = ArrayList<TemplateTask>(template.tasks.size)
+        val migratedModes = ArrayList<ModeDefinition>(template.modes.size)
         var changed = false
+        for (mode in template.modes)
+        {
+            val migratedSymbol = when
+            {
+                mode.id == "fasting" && mode.symbolKey == "water_drop" -> "tulsi"
+                mode.id == "sankashti" && mode.symbolKey == "crescent" -> "temple"
+                else -> mode.symbolKey
+            }
+            if (migratedSymbol != mode.symbolKey)
+            {
+                changed = true
+                migratedModes.add(mode.copy(symbolKey = migratedSymbol))
+            }
+            else
+            {
+                migratedModes.add(mode)
+            }
+        }
+        val migratedTasks = ArrayList<TemplateTask>(template.tasks.size)
         for (task in template.tasks)
         {
             val migratedSymbol = when
@@ -60,7 +79,10 @@ class RoutineTemplateStore(private val store: KeyValueStore)
         {
             return template
         }
-        val migratedTemplate = template.copy(tasks = migratedTasks)
+        val migratedTemplate = template.copy(
+            modes = migratedModes,
+            tasks = migratedTasks,
+        )
         saveTemplate(migratedTemplate)
         return migratedTemplate
     }
@@ -219,8 +241,8 @@ class RoutineTemplateStore(private val store: KeyValueStore)
         {
             val allDays = (1..7).toSet()
             val modes = listOf(
-                ModeDefinition("fasting", "Fast", "water_drop"),
-                ModeDefinition("sankashti", "Sankashti", "crescent"),
+                ModeDefinition("fasting", "Fast", "tulsi"),
+                ModeDefinition("sankashti", "Sankashti", "temple"),
                 ModeDefinition("contest", "Contest", "trophy"),
             )
             val tasks = ArrayList<TemplateTask>()

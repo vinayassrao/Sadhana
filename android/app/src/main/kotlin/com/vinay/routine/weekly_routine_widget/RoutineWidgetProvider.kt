@@ -278,39 +278,41 @@ class RoutineWidgetProvider : AppWidgetProvider()
             )
 
             val meta = repo.metaFor(selectedKey)
-            setModePill(
-                context,
-                views,
-                theme,
-                "fasting",
-                meta.fasting,
-                R.id.widget_mode_fasting,
-                R.id.widget_mode_fasting_label,
-                R.id.widget_mode_fasting_icon,
-                R.drawable.ic_vec_tulsi,
+            val template = SadhanaStoreFactory.templateStore(context).loadTemplate()
+            val pinnedModes = template.modes.filter(ModeDefinition::pinnedToWidget).take(4)
+            views.setViewVisibility(
+                R.id.widget_modes,
+                if (pinnedModes.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE,
             )
-            setModePill(
-                context,
-                views,
-                theme,
-                "sankashti",
-                meta.sankashti,
-                R.id.widget_mode_sankashti,
-                R.id.widget_mode_sankashti_label,
-                R.id.widget_mode_sankashti_icon,
-                R.drawable.ic_vec_temple,
+            val pillSlots = arrayOf(
+                Triple(R.id.widget_mode_0, R.id.widget_mode_0_label, R.id.widget_mode_0_icon),
+                Triple(R.id.widget_mode_1, R.id.widget_mode_1_label, R.id.widget_mode_1_icon),
+                Triple(R.id.widget_mode_2, R.id.widget_mode_2_label, R.id.widget_mode_2_icon),
+                Triple(R.id.widget_mode_3, R.id.widget_mode_3_label, R.id.widget_mode_3_icon),
             )
-            setModePill(
-                context,
-                views,
-                theme,
-                "contest",
-                meta.contest,
-                R.id.widget_mode_contest,
-                R.id.widget_mode_contest_label,
-                R.id.widget_mode_contest_icon,
-                R.drawable.ic_vec_trophy,
-            )
+            for (slotIndex in pillSlots.indices)
+            {
+                val (pillId, labelId, iconId) = pillSlots[slotIndex]
+                val mode = pinnedModes.getOrNull(slotIndex)
+                if (mode == null)
+                {
+                    views.setViewVisibility(pillId, android.view.View.GONE)
+                }
+                else
+                {
+                    views.setViewVisibility(pillId, android.view.View.VISIBLE)
+                    setModePill(
+                        context,
+                        views,
+                        theme,
+                        mode,
+                        mode.id in meta.enabledModes,
+                        pillId,
+                        labelId,
+                        iconId,
+                    )
+                }
+            }
             return InteractiveWidgetState(
                 theme,
                 weekDays,
@@ -494,12 +496,11 @@ class RoutineWidgetProvider : AppWidgetProvider()
             context: Context,
             views: RemoteViews,
             theme: WidgetTheme,
-            mode: String,
+            mode: ModeDefinition,
             enabled: Boolean,
             pillId: Int,
             labelId: Int,
             iconId: Int,
-            iconRes: Int,
         )
         {
             val background = if (enabled)
@@ -511,13 +512,16 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 ColorUtils.setAlphaComponent(theme.mutedText, 92)
             }
             val activeTextColor = UiThemeKit.contrastColor(theme.accent)
+            val iconTint = if (enabled) activeTextColor else theme.accent
+            views.setTextViewText(labelId, mode.label.uppercase(Locale.ROOT))
             views.setTextColor(labelId, if (enabled) activeTextColor else theme.mutedText)
             views.setImageViewBitmap(
                 iconId,
-                WidgetIconRenderer.tintedIconBitmap(
+                WidgetIconRenderer.tintedSymbolBitmap(
                     context,
-                    iconRes,
-                    if (enabled) activeTextColor else theme.accent,
+                    mode.symbolKey,
+                    iconTint,
+                    14,
                 ),
             )
             views.setInt(
@@ -528,11 +532,11 @@ class RoutineWidgetProvider : AppWidgetProvider()
             setPillBackground(views, pillId, background)
             val intent = Intent(context, RoutineWidgetProvider::class.java)
             intent.action = SchemaKeys.ACTION_TOGGLE_MODE
-            intent.putExtra("mode", mode)
-            intent.data = Uri.parse("sadhana://widget/mode/$mode")
+            intent.putExtra("mode", mode.id)
+            intent.data = Uri.parse("sadhana://widget/mode/${mode.id}")
             val pending = PendingIntent.getBroadcast(
                 context,
-                mode.hashCode(),
+                mode.id.hashCode(),
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )

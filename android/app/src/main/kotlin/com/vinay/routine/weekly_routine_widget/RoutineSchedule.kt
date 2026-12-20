@@ -5,10 +5,39 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 data class DayMeta(
-    val fasting: Boolean = false,
-    val contest: Boolean = false,
-    val sankashti: Boolean = false,
+    val enabledModes: Set<String> = emptySet(),
 )
+{
+    val fasting: Boolean
+        get() = "fasting" in enabledModes
+    val contest: Boolean
+        get() = "contest" in enabledModes
+    val sankashti: Boolean
+        get() = "sankashti" in enabledModes
+
+    constructor(
+        fasting: Boolean = false,
+        contest: Boolean = false,
+        sankashti: Boolean = false,
+    ) : this(
+        buildSet(
+            {
+                if (fasting)
+                {
+                    add("fasting")
+                }
+                if (contest)
+                {
+                    add("contest")
+                }
+                if (sankashti)
+                {
+                    add("sankashti")
+                }
+            },
+        ),
+    )
+}
 
 private data class WeekdaySpec(
     val name: String,
@@ -33,20 +62,7 @@ object RoutineSchedule
     {
         val spec = specFor(date)
         val items = JSONArray()
-        val enabledModes = LinkedHashSet<String>()
-        if (meta.fasting)
-        {
-            enabledModes.add("fasting")
-        }
-        if (meta.sankashti)
-        {
-            enabledModes.add("sankashti")
-        }
-        if (meta.contest)
-        {
-            enabledModes.add("contest")
-        }
-        for (task in template.tasksFor(date.dayOfWeek.value, enabledModes))
+        for (task in template.tasksFor(date.dayOfWeek.value, meta.enabledModes))
         {
             val detail = if (task.id == "temple")
             {

@@ -840,6 +840,7 @@ class MainActivity : AppCompatActivity()
             WidgetPhotoRenderer.render(theme),
             currentMotivationSlide(),
             routineTemplate.tasks,
+            routineTemplate.modes,
         )
     }
 
@@ -1170,6 +1171,7 @@ class MainActivity : AppCompatActivity()
             WidgetPhotoRenderer.render(theme),
             currentMotivationSlide(),
             routineTemplate.tasks,
+            routineTemplate.modes,
         )
     }
 
