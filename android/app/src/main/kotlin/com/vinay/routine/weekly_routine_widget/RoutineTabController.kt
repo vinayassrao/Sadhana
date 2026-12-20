@@ -30,6 +30,7 @@ class RoutineTabController(
     private lateinit var routineAddButton: MaterialButton
     private lateinit var routineResetButton: MaterialButton
     private lateinit var addModeButton: MaterialButton
+    private lateinit var modesTitle: TextView
     private lateinit var modeListContainer: LinearLayout
     private lateinit var routineTaskList: LinearLayout
 
@@ -71,7 +72,7 @@ class RoutineTabController(
         val modesHeader = LinearLayout(context)
         modesHeader.orientation = LinearLayout.HORIZONTAL
         modesHeader.gravity = Gravity.CENTER_VERTICAL
-        val modesTitle = routineTextLabel("Day Modes", 14f, true, theme.text)
+        modesTitle = routineTextLabel("Day Modes", 14f, true, theme.text)
         modesHeader.addView(
             modesTitle,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
@@ -153,6 +154,7 @@ class RoutineTabController(
         addModeButton.setTextColor(theme.accent)
         addModeButton.strokeWidth = dp(1)
         addModeButton.setStrokeColor(ColorStateList.valueOf(UiThemeKit.hairline(theme.mutedText)))
+        modesTitle.setTextColor(theme.text)
         renderModes()
         renderRoutineWeekdayButtons()
         renderRoutineTasks()

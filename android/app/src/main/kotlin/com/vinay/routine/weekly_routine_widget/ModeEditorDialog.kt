@@ -2,9 +2,7 @@ package com.vinay.routine.weekly_routine_widget
 
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
@@ -14,7 +12,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.switchmaterial.SwitchMaterial
 
@@ -175,9 +172,7 @@ object ModeEditorDialog
         )
         root.addView(pinnedSwitch, UiThemeKit.matchWrap(context, topDp = 12))
 
-        val dialog = AlertDialog.Builder(context)
-            .setView(root)
-            .create()
+        val dialog = UiThemeKit.createThemedDialog(context, root)
 
         val footer = LinearLayout(context)
         footer.orientation = LinearLayout.HORIZONTAL
@@ -285,7 +280,6 @@ object ModeEditorDialog
         footer.addView(saveButton, saveParams)
 
         root.addView(footer, UiThemeKit.matchWrap(context, topDp = 16))
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dialog.show()
     }
 
@@ -320,9 +314,7 @@ object ModeEditorDialog
         message.setTextColor(theme.mutedText)
         card.addView(message, UiThemeKit.matchWrap(context, topDp = 8))
 
-        val dialog = AlertDialog.Builder(context)
-            .setView(card)
-            .create()
+        val dialog = UiThemeKit.createThemedDialog(context, card)
 
         val footer = LinearLayout(context)
         footer.orientation = LinearLayout.HORIZONTAL
@@ -377,7 +369,6 @@ object ModeEditorDialog
         footer.addView(deleteButton, deleteParams)
 
         card.addView(footer, UiThemeKit.matchWrap(context, topDp = 16))
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dialog.show()
     }
 

@@ -1,13 +1,10 @@
 package com.vinay.routine.weekly_routine_widget
 
-import android.app.AlertDialog
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -182,9 +179,7 @@ object ThemedTimePickerDialog
             renderState()
         }
 
-        val dialog = AlertDialog.Builder(context)
-            .setView(card)
-            .create()
+        val dialog = UiThemeKit.createThemedDialog(context, card)
 
         val footer = LinearLayout(context)
         footer.orientation = LinearLayout.HORIZONTAL
@@ -239,7 +234,6 @@ object ThemedTimePickerDialog
                 onDismiss()
             },
         )
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         renderState()
         dialog.show()
         return dialog

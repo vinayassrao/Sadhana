@@ -1,9 +1,14 @@
 package com.vinay.routine.weekly_routine_widget
 
+import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.view.View
 import android.view.ViewGroup
+import android.view.Window
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -90,6 +95,34 @@ object UiThemeKit
     fun dp(context: Context, value: Float): Int
     {
         return (value * context.resources.displayMetrics.density).roundToInt()
+    }
+
+    fun createThemedDialog(
+        context: Context,
+        contentView: View,
+        horizontalMarginDp: Int = 24,
+    ): Dialog
+    {
+        val dialog = Dialog(context)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val wrapper = FrameLayout(context)
+        wrapper.setBackgroundColor(Color.TRANSPARENT)
+        val marginPx = dp(context, horizontalMarginDp)
+        wrapper.setPadding(marginPx, 0, marginPx, 0)
+        wrapper.addView(
+            contentView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        dialog.setContentView(wrapper)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.window?.setLayout(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        return dialog
     }
 
     fun matchWrap(context: Context, topDp: Int = 0): LinearLayout.LayoutParams

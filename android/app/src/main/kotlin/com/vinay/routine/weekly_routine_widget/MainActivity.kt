@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.content.res.Resources
@@ -790,7 +791,9 @@ class MainActivity : AppCompatActivity()
         styleButton(notesFileButton)
         notesFileButton.setOnClickListener(
             {
-                startActivity(Intent(this, NotesEditorActivity::class.java))
+                val notesIntent = Intent(this, NotesEditorActivity::class.java)
+                notesIntent.putExtra(NotesEditorActivity.EXTRA_THEME_JSON, theme.toJson())
+                startActivity(notesIntent)
             },
         )
         body.addView(notesFileButton, matchWrap(top = 8))
@@ -884,6 +887,8 @@ class MainActivity : AppCompatActivity()
         card.cardElevation = 0f
         card.strokeWidth = dp(1)
         card.setCardBackgroundColor(palette.surface)
+        card.isClickable = true
+        card.isFocusable = true
 
         val body = LinearLayout(this)
         body.orientation = LinearLayout.VERTICAL
@@ -1193,6 +1198,7 @@ class MainActivity : AppCompatActivity()
     {
         window.statusBarColor = theme.background
         window.navigationBarColor = theme.background
+        window.setBackgroundDrawable(ColorDrawable(theme.background))
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.isAppearanceLightStatusBars = !theme.palette.isDark
         controller.isAppearanceLightNavigationBars = !theme.palette.isDark

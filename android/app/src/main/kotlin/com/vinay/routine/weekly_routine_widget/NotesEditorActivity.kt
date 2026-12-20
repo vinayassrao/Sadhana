@@ -2,6 +2,7 @@ package com.vinay.routine.weekly_routine_widget
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
@@ -43,8 +44,10 @@ class NotesEditorActivity : AppCompatActivity()
         }
 
         val theme = WidgetTheme.read(
-            SadhanaStoreFactory.prefsStore(this).readString(SchemaKeys.KEY_THEME),
+            intent.getStringExtra(EXTRA_THEME_JSON)
+                ?: SadhanaStoreFactory.prefsStore(this).readString(SchemaKeys.KEY_THEME),
         )
+        window.setBackgroundDrawable(ColorDrawable(theme.background))
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(theme.background)
@@ -171,5 +174,10 @@ class NotesEditorActivity : AppCompatActivity()
     private fun dp(value: Int): Int
     {
         return UiThemeKit.dp(this, value)
+    }
+
+    companion object
+    {
+        const val EXTRA_THEME_JSON = "theme_json"
     }
 }

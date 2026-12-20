@@ -10,7 +10,6 @@ import android.content.res.Configuration
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
@@ -609,9 +608,7 @@ class WidgetActionActivity : Activity()
         titleView.setTextColor(theme.text)
         card.addView(titleView, UiThemeKit.matchWrap(this))
 
-        val dialog = AlertDialog.Builder(this)
-            .setView(card)
-            .create()
+        val dialog = UiThemeKit.createThemedDialog(this, card)
 
         val footer = LinearLayout(this)
         footer.orientation = LinearLayout.HORIZONTAL
@@ -658,7 +655,6 @@ class WidgetActionActivity : Activity()
         footer.addView(removeButton, removeParams)
 
         card.addView(footer, UiThemeKit.matchWrap(this, topDp = 18))
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         attachCloseOnDismiss(dialog)
         trackDialog(dialog)
         dialog.show()

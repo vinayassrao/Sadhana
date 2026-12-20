@@ -1,10 +1,9 @@
 package com.vinay.routine.weekly_routine_widget
 
+import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.text.TextUtils
@@ -17,7 +16,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.button.MaterialButton
 import java.util.Locale
@@ -87,9 +85,7 @@ object SymbolPickerDialog
         gridScrollParams.topMargin = dp(context, 10)
         pickerRoot.addView(gridScroll, gridScrollParams)
 
-        val dialog = AlertDialog.Builder(context)
-            .setView(pickerRoot)
-            .create()
+        val dialog = UiThemeKit.createThemedDialog(context, pickerRoot)
         val footer = LinearLayout(context)
         footer.orientation = LinearLayout.HORIZONTAL
         footer.gravity = Gravity.END
@@ -117,7 +113,6 @@ object SymbolPickerDialog
             ),
         )
         pickerRoot.addView(footer, UiThemeKit.matchWrap(context, topDp = 10))
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         var featuredSelected = selectedSymbolKey in featuredKeys ||
             SymbolCatalog.byKey(selectedSymbolKey) == null
         var selectedCategory = if (featuredSelected)
@@ -233,7 +228,7 @@ object SymbolPickerDialog
         selectedSymbolKey: String,
         grid: LinearLayout,
         symbols: List<Item>,
-        dialog: AlertDialog,
+        dialog: Dialog,
         onSelected: (String) -> Unit,
     )
     {
@@ -281,7 +276,7 @@ object SymbolPickerDialog
         theme: WidgetTheme,
         selectedSymbolKey: String,
         item: Item,
-        dialog: AlertDialog,
+        dialog: Dialog,
         onSelected: (String) -> Unit,
     ): LinearLayout
     {
