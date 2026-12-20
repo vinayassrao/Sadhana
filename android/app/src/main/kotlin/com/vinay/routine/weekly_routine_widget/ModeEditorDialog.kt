@@ -1,9 +1,10 @@
 package com.vinay.routine.weekly_routine_widget
 
 import android.content.Context
-import android.content.DialogInterface
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
@@ -174,74 +175,210 @@ object ModeEditorDialog
         )
         root.addView(pinnedSwitch, UiThemeKit.matchWrap(context, topDp = 12))
 
-        val builder = AlertDialog.Builder(context)
+        val dialog = AlertDialog.Builder(context)
             .setView(root)
-            .setPositiveButton("Save", null)
-            .setNegativeButton("Cancel", null)
+            .create()
+
+        val footer = LinearLayout(context)
+        footer.orientation = LinearLayout.HORIZONTAL
+        footer.gravity = Gravity.CENTER_VERTICAL
+
         if (existingMode != null && onDelete != null)
         {
-            builder.setNeutralButton(
-                "Delete",
+            val deleteButton = MaterialButton(context)
+            deleteButton.text = "Delete"
+            deleteButton.isAllCaps = false
+            deleteButton.cornerRadius = UiThemeKit.dp(context, 14)
+            deleteButton.minHeight = UiThemeKit.dp(context, 38)
+            deleteButton.insetTop = 0
+            deleteButton.insetBottom = 0
+            deleteButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
+            deleteButton.setTextColor(theme.mutedText)
+            deleteButton.strokeWidth = UiThemeKit.dp(context, 1)
+            deleteButton.setStrokeColor(
+                ColorStateList.valueOf(UiThemeKit.hairline(theme.mutedText)),
+            )
+            deleteButton.setOnClickListener(
                 {
-                    _: DialogInterface,
-                    _: Int ->
-                    confirmDelete(context, existingMode, onDelete)
+                    dialog.dismiss()
+                    confirmDelete(context, theme, existingMode, onDelete)
                 },
             )
+            footer.addView(
+                deleteButton,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    UiThemeKit.dp(context, 38),
+                ),
+            )
         }
-        val dialog = builder.create()
-        dialog.setOnShowListener(
+
+        val spacer = LinearLayout(context)
+        footer.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
+
+        val cancelButton = MaterialButton(context)
+        cancelButton.text = "Cancel"
+        cancelButton.isAllCaps = false
+        cancelButton.cornerRadius = UiThemeKit.dp(context, 14)
+        cancelButton.minHeight = UiThemeKit.dp(context, 38)
+        cancelButton.insetTop = 0
+        cancelButton.insetBottom = 0
+        cancelButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
+        cancelButton.setTextColor(theme.accent)
+        cancelButton.strokeWidth = UiThemeKit.dp(context, 1)
+        cancelButton.setStrokeColor(
+            ColorStateList.valueOf(UiThemeKit.hairline(theme.mutedText)),
+        )
+        cancelButton.setOnClickListener(
             {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(
-                    {
-                        val rawLabel = InputSanitizer.sanitizeTitle(nameInput.text.toString())
-                            ?.take(MAX_MODE_LABEL_LENGTH)
-                            ?.trim()
-                            .orEmpty()
-                        if (rawLabel.isEmpty())
-                        {
-                            Toast.makeText(
-                                context,
-                                "Enter a mode name",
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                            return@setOnClickListener
-                        }
-                        val id = existingMode?.id ?: createModeId(existingModeIds)
-                        val mode = ModeDefinition(
-                            id = id,
-                            label = rawLabel,
-                            symbolKey = selectedSymbolKey,
-                            pinnedToWidget = pinnedSwitch.isChecked,
-                        )
-                        onSave(mode)
-                        dialog.dismiss()
-                    },
-                )
+                dialog.dismiss()
             },
         )
+        footer.addView(
+            cancelButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                UiThemeKit.dp(context, 38),
+            ),
+        )
+
+        val saveButton = MaterialButton(context)
+        saveButton.text = "Save"
+        saveButton.isAllCaps = false
+        saveButton.cornerRadius = UiThemeKit.dp(context, 14)
+        saveButton.minHeight = UiThemeKit.dp(context, 38)
+        saveButton.insetTop = 0
+        saveButton.insetBottom = 0
+        saveButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
+        saveButton.setTextColor(UiThemeKit.contrastColor(theme.accent))
+        saveButton.setOnClickListener(
+            {
+                val rawLabel = InputSanitizer.sanitizeTitle(nameInput.text.toString())
+                    ?.take(MAX_MODE_LABEL_LENGTH)
+                    ?.trim()
+                    .orEmpty()
+                if (rawLabel.isEmpty())
+                {
+                    Toast.makeText(
+                        context,
+                        "Enter a mode name",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return@setOnClickListener
+                }
+                val id = existingMode?.id ?: createModeId(existingModeIds)
+                val mode = ModeDefinition(
+                    id = id,
+                    label = rawLabel,
+                    symbolKey = selectedSymbolKey,
+                    pinnedToWidget = pinnedSwitch.isChecked,
+                )
+                onSave(mode)
+                dialog.dismiss()
+            },
+        )
+        val saveParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            UiThemeKit.dp(context, 38),
+        )
+        saveParams.marginStart = UiThemeKit.dp(context, 8)
+        footer.addView(saveButton, saveParams)
+
+        root.addView(footer, UiThemeKit.matchWrap(context, topDp = 16))
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dialog.show()
     }
 
     private fun confirmDelete(
         context: Context,
+        theme: WidgetTheme,
         mode: ModeDefinition,
         onDelete: (ModeDefinition) -> Unit,
     )
     {
-        AlertDialog.Builder(context)
-            .setTitle("Delete ${mode.label}?")
-            .setMessage("Tasks using this mode will reset to always show.")
-            .setPositiveButton(
-                "Delete",
-                {
-                    _: DialogInterface,
-                    _: Int ->
-                    onDelete(mode)
-                },
-            )
-            .setNegativeButton("Cancel", null)
-            .show()
+        val density = context.resources.displayMetrics.density
+        val card = LinearLayout(context)
+        card.orientation = LinearLayout.VERTICAL
+        card.setPadding(
+            UiThemeKit.dp(context, 20),
+            UiThemeKit.dp(context, 18),
+            UiThemeKit.dp(context, 20),
+            UiThemeKit.dp(context, 16),
+        )
+        card.background = UiThemeKit.roundedBackground(theme.background, 20, density)
+
+        val title = TextView(context)
+        title.text = "Delete ${mode.label}?"
+        title.textSize = 18f
+        title.setTypeface(title.typeface, Typeface.BOLD)
+        title.setTextColor(theme.text)
+        card.addView(title, UiThemeKit.matchWrap(context))
+
+        val message = TextView(context)
+        message.text = "Tasks using this mode will reset to always show."
+        message.textSize = 13f
+        message.setTextColor(theme.mutedText)
+        card.addView(message, UiThemeKit.matchWrap(context, topDp = 8))
+
+        val dialog = AlertDialog.Builder(context)
+            .setView(card)
+            .create()
+
+        val footer = LinearLayout(context)
+        footer.orientation = LinearLayout.HORIZONTAL
+        footer.gravity = Gravity.END
+
+        val cancelButton = MaterialButton(context)
+        cancelButton.text = "Cancel"
+        cancelButton.isAllCaps = false
+        cancelButton.cornerRadius = UiThemeKit.dp(context, 14)
+        cancelButton.minHeight = UiThemeKit.dp(context, 38)
+        cancelButton.insetTop = 0
+        cancelButton.insetBottom = 0
+        cancelButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
+        cancelButton.setTextColor(theme.accent)
+        cancelButton.strokeWidth = UiThemeKit.dp(context, 1)
+        cancelButton.setStrokeColor(
+            ColorStateList.valueOf(UiThemeKit.hairline(theme.mutedText)),
+        )
+        cancelButton.setOnClickListener(
+            {
+                dialog.dismiss()
+            },
+        )
+        footer.addView(
+            cancelButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                UiThemeKit.dp(context, 38),
+            ),
+        )
+
+        val deleteButton = MaterialButton(context)
+        deleteButton.text = "Delete"
+        deleteButton.isAllCaps = false
+        deleteButton.cornerRadius = UiThemeKit.dp(context, 14)
+        deleteButton.minHeight = UiThemeKit.dp(context, 38)
+        deleteButton.insetTop = 0
+        deleteButton.insetBottom = 0
+        deleteButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
+        deleteButton.setTextColor(UiThemeKit.contrastColor(theme.accent))
+        deleteButton.setOnClickListener(
+            {
+                dialog.dismiss()
+                onDelete(mode)
+            },
+        )
+        val deleteParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            UiThemeKit.dp(context, 38),
+        )
+        deleteParams.marginStart = UiThemeKit.dp(context, 8)
+        footer.addView(deleteButton, deleteParams)
+
+        card.addView(footer, UiThemeKit.matchWrap(context, topDp = 16))
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.show()
     }
 
     private fun createModeId(existingIds: Set<String>): String

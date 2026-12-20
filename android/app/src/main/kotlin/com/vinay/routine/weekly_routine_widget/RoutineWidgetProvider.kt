@@ -109,7 +109,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
             return
         }
 
-        if (kind == "remind" || kind == "add_sub")
+        if (kind == "remind" || kind == "add_sub" || kind == "delete_custom")
         {
             val activityIntent = Intent(context, WidgetActionActivity::class.java)
             activityIntent.putExtra("kind", kind)

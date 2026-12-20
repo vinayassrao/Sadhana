@@ -4,12 +4,13 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
-import android.app.TimePickerDialog
 import android.content.DialogInterface
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
@@ -22,7 +23,6 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.TimePicker
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import java.util.Calendar
@@ -143,6 +143,17 @@ class WidgetActionActivity : Activity()
             "remind" ->
             {
                 handleRemindTap(repo, date, id)
+            }
+            "delete_custom" ->
+            {
+                if (id != null && repo.isCustomTask(date, id))
+                {
+                    showDeleteCustomDialog(repo, date, id)
+                }
+                else
+                {
+                    closeQuietly()
+                }
             }
             else ->
             {
@@ -578,6 +589,110 @@ class WidgetActionActivity : Activity()
         builtDialog.show()
     }
 
+    private fun showDeleteCustomDialog(repo: RoutineRepository, date: String, id: String)
+    {
+        val theme = WidgetTheme.read(
+            SadhanaStoreFactory.prefsStore(this).readString(SchemaKeys.KEY_THEME),
+        )
+        val density = resources.displayMetrics.density
+        val title = repo.titleFor(date, id) ?: "task"
+
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.setPadding(dp(20), dp(18), dp(20), dp(16))
+        card.background = UiThemeKit.roundedBackground(theme.background, 20, density)
+
+        val titleView = TextView(this)
+        titleView.text = "Remove $title?"
+        titleView.textSize = 18f
+        titleView.setTypeface(titleView.typeface, Typeface.BOLD)
+        titleView.setTextColor(theme.text)
+        card.addView(titleView, UiThemeKit.matchWrap(this))
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(card)
+            .create()
+
+        val footer = LinearLayout(this)
+        footer.orientation = LinearLayout.HORIZONTAL
+        footer.gravity = Gravity.END
+
+        val cancelButton = dialogFooterPill(
+            label = "Cancel",
+            bgColor = theme.surface,
+            textColor = theme.mutedText,
+            strokeColor = UiThemeKit.hairline(theme.mutedText),
+        )
+        cancelButton.setOnClickListener(
+            {
+                dialog.dismiss()
+            },
+        )
+        footer.addView(
+            cancelButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(38),
+            ),
+        )
+
+        val removeButton = dialogFooterPill(
+            label = "Remove",
+            bgColor = theme.accent,
+            textColor = UiThemeKit.contrastColor(theme.accent),
+            strokeColor = null,
+        )
+        removeButton.setOnClickListener(
+            {
+                repo.removeCustom(date, id)
+                RoutineWidgetProvider.refreshInteractive(this@WidgetActionActivity)
+                RoutineWidgetProvider.rescheduleRemindersAsync(this@WidgetActionActivity)
+                dialog.dismiss()
+            },
+        )
+        val removeParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            dp(38),
+        )
+        removeParams.marginStart = dp(8)
+        footer.addView(removeButton, removeParams)
+
+        card.addView(footer, UiThemeKit.matchWrap(this, topDp = 18))
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        attachCloseOnDismiss(dialog)
+        trackDialog(dialog)
+        dialog.show()
+    }
+
+    private fun dialogFooterPill(
+        label: String,
+        bgColor: Int,
+        textColor: Int,
+        strokeColor: Int?,
+    ): TextView
+    {
+        val view = TextView(this)
+        view.text = label
+        view.gravity = Gravity.CENTER
+        view.textSize = 13f
+        view.setTypeface(view.typeface, Typeface.BOLD)
+        view.setTextColor(textColor)
+        view.setPadding(dp(16), 0, dp(16), 0)
+        val background = UiThemeKit.roundedBackground(
+            bgColor,
+            14,
+            resources.displayMetrics.density,
+        )
+        if (strokeColor != null)
+        {
+            background.setStroke(dp(1), strokeColor)
+        }
+        view.background = background
+        view.isClickable = true
+        view.isFocusable = true
+        return view
+    }
+
     private fun openTimePicker(
         repo: RoutineRepository,
         date: String,
@@ -593,22 +708,28 @@ class WidgetActionActivity : Activity()
             hour = initial.substring(0, 2).toIntOrNull() ?: hour
             minute = initial.substring(3, 5).toIntOrNull() ?: minute
         }
-
-        val onTimeSet = object : TimePickerDialog.OnTimeSetListener
-        {
-            override fun onTimeSet(view: TimePicker?, h: Int, m: Int)
+        val theme = WidgetTheme.read(
+            SadhanaStoreFactory.prefsStore(this).readString(SchemaKeys.KEY_THEME),
+        )
+        val picker = ThemedTimePickerDialog.show(
+            context = this,
+            theme = theme,
+            initialHour24 = hour,
+            initialMinute = minute,
+            onTimeSelected =
             {
+                h, m ->
                 val hhmm = ReminderCodec.formatTime(h, m)
                 repo.setReminder(date, id, hhmm, true)
                 RoutineWidgetProvider.refreshInteractive(this@WidgetActionActivity)
                 RoutineWidgetProvider.rescheduleRemindersAsync(this@WidgetActionActivity)
-            }
-        }
-
-        val picker = TimePickerDialog(themedContext(), onTimeSet, hour, minute, false)
-        attachCloseOnDismiss(picker)
+            },
+            onDismiss =
+            {
+                closeQuietly()
+            },
+        )
         trackDialog(picker)
-        picker.show()
     }
 
     private fun attachCloseOnDismiss(dialog: Dialog)

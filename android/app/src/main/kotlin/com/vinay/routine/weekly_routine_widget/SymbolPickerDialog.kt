@@ -1,7 +1,10 @@
 package com.vinay.routine.weekly_routine_widget
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.text.TextUtils
@@ -16,6 +19,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.widget.doAfterTextChanged
+import com.google.android.material.button.MaterialButton
 import java.util.Locale
 
 object SymbolPickerDialog
@@ -85,8 +89,35 @@ object SymbolPickerDialog
 
         val dialog = AlertDialog.Builder(context)
             .setView(pickerRoot)
-            .setNegativeButton("Cancel", null)
             .create()
+        val footer = LinearLayout(context)
+        footer.orientation = LinearLayout.HORIZONTAL
+        footer.gravity = Gravity.END
+        val cancelButton = MaterialButton(context)
+        cancelButton.text = "Cancel"
+        cancelButton.isAllCaps = false
+        cancelButton.cornerRadius = dp(context, 14)
+        cancelButton.minHeight = dp(context, 38)
+        cancelButton.insetTop = 0
+        cancelButton.insetBottom = 0
+        cancelButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
+        cancelButton.setTextColor(theme.accent)
+        cancelButton.strokeWidth = dp(context, 1)
+        cancelButton.setStrokeColor(ColorStateList.valueOf(UiThemeKit.hairline(theme.mutedText)))
+        cancelButton.setOnClickListener(
+            {
+                dialog.dismiss()
+            },
+        )
+        footer.addView(
+            cancelButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(context, 38),
+            ),
+        )
+        pickerRoot.addView(footer, UiThemeKit.matchWrap(context, topDp = 10))
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         var featuredSelected = selectedSymbolKey in featuredKeys ||
             SymbolCatalog.byKey(selectedSymbolKey) == null
         var selectedCategory = if (featuredSelected)
