@@ -1,5 +1,6 @@
 param(
-    [switch]$Install
+    [switch]$Install,
+    [switch]$SkipLint
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,7 +29,12 @@ if (-not (Test-Path -LiteralPath $keyProps))
 Push-Location $androidDir
 try
 {
-    & .\gradlew.bat testDebugUnitTest assembleRelease
+    $gradleArgs = @("testDebugUnitTest", "assembleRelease")
+    if ($SkipLint)
+    {
+        $gradleArgs += "-x", "lintVitalRelease", "-x", "lintVitalAnalyzeRelease", "-x", "lintVitalReportRelease"
+    }
+    & .\gradlew.bat @gradleArgs
     if ($LASTEXITCODE -ne 0)
     {
         exit $LASTEXITCODE
