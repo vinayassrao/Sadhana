@@ -1,0 +1,14 @@
+-keep public class com.vinay.routine.weekly_routine_widget.* extends android.appwidget.AppWidgetProvider { *; }
+-keep public class com.vinay.routine.weekly_routine_widget.* extends android.content.BroadcastReceiver { *; }
+-keep public class com.vinay.routine.weekly_routine_widget.* extends android.widget.RemoteViewsService { *; }
+-keep public class com.vinay.routine.weekly_routine_widget.* implements android.widget.RemoteViewsService$RemoteViewsFactory { *; }
+-keep public class com.vinay.routine.weekly_routine_widget.* extends android.app.Activity { *; }
+-keep class com.vinay.routine.weekly_routine_widget.RoutineWidgetProvider { *; }
+-keep class com.vinay.routine.weekly_routine_widget.RoutineWidgetService { *; }
+-keep class com.vinay.routine.weekly_routine_widget.RoutineRowsFactory { *; }
+-keep class com.vinay.routine.weekly_routine_widget.ReminderReceiver { *; }
+-keep class com.vinay.routine.weekly_routine_widget.BootReceiver { *; }
+-keep class com.vinay.routine.weekly_routine_widget.MainActivity { *; }
+-keep class com.vinay.routine.weekly_routine_widget.TaskEditorActivity { *; }
+-keep class com.vinay.routine.weekly_routine_widget.NotesEditorActivity { *; }
+-keep class com.vinay.routine.weekly_routine_widget.WidgetActionActivity { *; }

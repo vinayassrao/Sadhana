@@ -35,6 +35,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.slider.Slider
 import java.io.IOException
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.Locale
 
@@ -86,6 +87,8 @@ class MainActivity : AppCompatActivity()
     private lateinit var notesFileButton: MaterialButton
     private lateinit var motivationEnabledSwitch: SwitchCompat
     private lateinit var motivationCountSubtitle: TextView
+    private lateinit var exportBackupButton: MaterialButton
+    private lateinit var restoreBackupButton: MaterialButton
     private lateinit var galleryButton: MaterialButton
     private lateinit var removeButton: MaterialButton
     private lateinit var accentNameView: TextView
@@ -156,6 +159,28 @@ class MainActivity : AppCompatActivity()
         if (result.resultCode == Activity.RESULT_OK)
         {
             reloadRoutineTemplateAndRefresh()
+        }
+    }
+
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    )
+    {
+        uri ->
+        if (uri != null)
+        {
+            writeBackupToUri(uri)
+        }
+    }
+
+    private val restoreBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    )
+    {
+        uri ->
+        if (uri != null)
+        {
+            confirmRestoreBackup(uri)
         }
     }
 
@@ -382,6 +407,7 @@ class MainActivity : AppCompatActivity()
             initialTemplate = routineTemplate,
             styleButton = ::styleButton,
         )
+        buildBackupSection(routineContent)
         routineScroll.addView(
             routineContent,
             FrameLayout.LayoutParams(
@@ -1163,6 +1189,13 @@ class MainActivity : AppCompatActivity()
         removeButton.setTextColor(theme.accent)
         removeButton.visibility = if (theme.widgetPhotoPath == null) View.GONE else View.VISIBLE
 
+        exportBackupButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
+        exportBackupButton.setTextColor(accentTextColor)
+        restoreBackupButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
+        restoreBackupButton.setTextColor(theme.accent)
+        restoreBackupButton.strokeWidth = dp(1)
+        restoreBackupButton.setStrokeColor(ColorStateList.valueOf(hairline(theme.mutedText)))
+
         scrimSlider.value = theme.scrimOpacity * 100f
         blurSlider.value = theme.blurRadius.toFloat()
         scrimValue.text = "${(theme.scrimOpacity * 100).toInt()}%"
@@ -1178,6 +1211,225 @@ class MainActivity : AppCompatActivity()
             routineTemplate.tasks,
             routineTemplate.modes,
         )
+    }
+
+    private fun buildBackupSection(content: LinearLayout)
+    {
+        val card = MaterialCardView(this)
+        card.radius = dp(18).toFloat()
+        card.cardElevation = 0f
+        card.strokeWidth = dp(1)
+        card.setCardBackgroundColor(theme.surface)
+        card.setStrokeColor(ColorStateList.valueOf(hairline(theme.mutedText)))
+        sectionCards.add(card)
+
+        val body = LinearLayout(this)
+        body.orientation = LinearLayout.VERTICAL
+        body.setPadding(dp(14), dp(14), dp(14), dp(14))
+
+        val title = TextView(this)
+        title.text = "Backup & Restore"
+        title.textSize = 15f
+        title.setTypeface(title.typeface, Typeface.BOLD)
+        title.setTextColor(theme.text)
+        primaryTextViews.add(title)
+        body.addView(title, matchWrap())
+
+        val subtitle = TextView(this)
+        subtitle.text = "Save or restore your routine, history, theme, and notes as JSON."
+        subtitle.textSize = 12f
+        subtitle.setTextColor(theme.mutedText)
+        mutedTextViews.add(subtitle)
+        body.addView(subtitle, matchWrap(top = 4))
+
+        val buttonRow = LinearLayout(this)
+        buttonRow.orientation = LinearLayout.HORIZONTAL
+
+        exportBackupButton = MaterialButton(this)
+        exportBackupButton.text = "Export Backup"
+        styleButton(exportBackupButton)
+        exportBackupButton.setOnClickListener(
+            {
+                val fileName = "sadhana-backup-${LocalDate.now()}.json"
+                exportBackupLauncher.launch(fileName)
+            },
+        )
+        buttonRow.addView(exportBackupButton, LinearLayout.LayoutParams(0, dp(42), 1f))
+
+        restoreBackupButton = MaterialButton(this)
+        restoreBackupButton.text = "Restore Backup"
+        styleButton(restoreBackupButton)
+        restoreBackupButton.setOnClickListener(
+            {
+                restoreBackupLauncher.launch(arrayOf("application/json", "text/plain"))
+            },
+        )
+        val restoreParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+        restoreParams.marginStart = dp(8)
+        buttonRow.addView(restoreBackupButton, restoreParams)
+
+        body.addView(buttonRow, matchWrap(top = 12))
+        card.addView(
+            body,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        content.addView(card, matchWrap(top = 16))
+    }
+
+    private fun writeBackupToUri(uri: android.net.Uri)
+    {
+        try
+        {
+            val manager = SadhanaBackupManager(
+                SadhanaStoreFactory.prefsStore(this),
+                SadhanaStoreFactory.motivationStore(this),
+            )
+            val json = manager.exportJson()
+            val output = contentResolver.openOutputStream(uri)
+                ?: throw IOException("Could not open backup destination")
+            output.use(
+                {
+                    stream ->
+                    stream.write(json.toByteArray(Charsets.UTF_8))
+                },
+            )
+            Toast.makeText(this, "Backup exported", Toast.LENGTH_SHORT).show()
+        }
+        catch (error: IOException)
+        {
+            Toast.makeText(
+                this,
+                error.message ?: "Backup could not be exported",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+        catch (error: SecurityException)
+        {
+            Toast.makeText(
+                this,
+                error.message ?: "Backup write permission denied",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    private fun confirmRestoreBackup(uri: android.net.Uri)
+    {
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.setPadding(dp(20), dp(18), dp(20), dp(16))
+        card.background = roundedBackground(theme.background, 20)
+
+        val title = TextView(this)
+        title.text = "Restore backup?"
+        title.textSize = 18f
+        title.setTypeface(title.typeface, Typeface.BOLD)
+        title.setTextColor(theme.text)
+        card.addView(title, matchWrap())
+
+        val message = TextView(this)
+        message.text = "Current routine, history, theme, and notes will be replaced."
+        message.textSize = 13f
+        message.setTextColor(theme.mutedText)
+        card.addView(message, matchWrap(top = 8))
+
+        val dialog = UiThemeKit.createThemedDialog(this, card)
+
+        val footer = LinearLayout(this)
+        footer.orientation = LinearLayout.HORIZONTAL
+        footer.gravity = Gravity.END
+
+        val cancelButton = MaterialButton(this)
+        cancelButton.text = "Cancel"
+        styleButton(cancelButton)
+        cancelButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
+        cancelButton.setTextColor(theme.mutedText)
+        cancelButton.strokeWidth = dp(1)
+        cancelButton.setStrokeColor(ColorStateList.valueOf(hairline(theme.mutedText)))
+        cancelButton.setOnClickListener(
+            {
+                dialog.dismiss()
+            },
+        )
+        footer.addView(
+            cancelButton,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)),
+        )
+
+        val restoreButton = MaterialButton(this)
+        restoreButton.text = "Restore"
+        styleButton(restoreButton)
+        restoreButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
+        restoreButton.setTextColor(contrastColor(theme.accent))
+        restoreButton.setOnClickListener(
+            {
+                dialog.dismiss()
+                restoreBackupFromUri(uri)
+            },
+        )
+        val restoreParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            dp(38),
+        )
+        restoreParams.marginStart = dp(8)
+        footer.addView(restoreButton, restoreParams)
+
+        card.addView(footer, matchWrap(top = 16))
+        dialog.show()
+    }
+
+    private fun restoreBackupFromUri(uri: android.net.Uri)
+    {
+        try
+        {
+            val input = contentResolver.openInputStream(uri)
+                ?: throw IOException("Could not open backup file")
+            val raw = input.use(
+                {
+                    stream ->
+                    stream.readBytes().toString(Charsets.UTF_8)
+                },
+            )
+            val store = SadhanaStoreFactory.prefsStore(this)
+            val motivationStore = SadhanaStoreFactory.motivationStore(this)
+            val imported = SadhanaBackupManager(store, motivationStore).importJson(raw)
+            if (!imported)
+            {
+                Toast.makeText(this, "Invalid backup file", Toast.LENGTH_LONG).show()
+                return
+            }
+            savedTheme = WidgetTheme.read(store.readString(SchemaKeys.KEY_THEME))
+            theme = savedTheme
+            routineTemplate = SadhanaStoreFactory.templateStore(this).loadTemplate()
+            motivationSettings = motivationStore.readSettings()
+            motivationEnabledSwitch.setOnCheckedChangeListener(null)
+            motivationEnabledSwitch.isChecked = motivationSettings.enabled
+            bindMotivationEnabledSwitch()
+            updateMotivationCount()
+            renderStudio()
+            RoutineWidgetProvider.refreshAll(this)
+            RoutineWidgetProvider.rescheduleRemindersAsync(this)
+            Toast.makeText(this, "Backup restored", Toast.LENGTH_SHORT).show()
+        }
+        catch (error: IOException)
+        {
+            Toast.makeText(
+                this,
+                error.message ?: "Backup could not be restored",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+        catch (error: SecurityException)
+        {
+            Toast.makeText(
+                this,
+                error.message ?: "Backup read permission denied",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
     }
 
     private fun wordmarkTypeface(): Typeface

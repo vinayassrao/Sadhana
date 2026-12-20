@@ -1,5 +1,16 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
+}
+
+val keyPropertiesFile = rootProject.file("key.properties")
+val hasReleaseSigning = keyPropertiesFile.isFile
+val keyProperties = Properties()
+if (hasReleaseSigning) {
+    keyPropertiesFile.inputStream().use { input ->
+        keyProperties.load(input)
+    }
 }
 
 android {
@@ -17,6 +28,34 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "2.0"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                val storePath = keyProperties.getProperty("storeFile")?.trim().orEmpty()
+                if (storePath.isNotEmpty()) {
+                    storeFile = rootProject.file(storePath)
+                }
+                storePassword = keyProperties.getProperty("storePassword")
+                keyAlias = keyProperties.getProperty("keyAlias")
+                keyPassword = keyProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 }
 
