@@ -313,6 +313,54 @@ class RoutineRepositoryTest
         )
     }
 
+    @Test
+    fun completedDayStreakSkipsBuildingPlanForPastDayWithoutDoneItems()
+    {
+        val today = LocalDate.now()
+        val yesterday = today.minusDays(1).toString()
+        val store = InMemoryKeyValueStore()
+        val repository = RoutineRepository(store)
+
+        val streak = repository.completedDayStreak(today)
+
+        assertEquals(0, streak)
+        val plansRaw = store.readString(SchemaKeys.KEY_PLAN)
+        val plans = if (plansRaw.isNullOrEmpty()) JSONObject() else JSONObject(plansRaw)
+        assertFalse(plans.has(yesterday))
+    }
+
+    @Test
+    fun syncPlansWithTemplatePrunesOldPlansButPreservesDoneHistory()
+    {
+        val today = LocalDate.now()
+        val weekStart = WidgetWeekRange.start(today)
+        val oldDate = weekStart.minusDays(20).toString()
+        val currentDate = weekStart.toString()
+        val store = InMemoryKeyValueStore()
+        store.writeString(
+            SchemaKeys.KEY_PLAN,
+            JSONObject()
+                .put(oldDate, JSONArray().put(JSONObject().put("id", "jog")))
+                .put(currentDate, JSONArray().put(JSONObject().put("id", "jog")))
+                .toString(),
+        )
+        store.writeString(
+            SchemaKeys.KEY_DONE,
+            JSONObject()
+                .put(oldDate, JSONArray().put("jog"))
+                .toString(),
+        )
+        val repository = RoutineRepository(store)
+
+        repository.syncPlansWithTemplate()
+
+        val plans = JSONObject(store.readString(SchemaKeys.KEY_PLAN) ?: "{}")
+        val done = JSONObject(store.readString(SchemaKeys.KEY_DONE) ?: "{}")
+        assertFalse(plans.has(oldDate))
+        assertTrue(plans.has(currentDate))
+        assertTrue(done.has(oldDate))
+    }
+
     private fun planIds(plan: JSONArray): List<String>
     {
         val ids = ArrayList<String>(plan.length())

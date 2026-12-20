@@ -248,6 +248,33 @@ class RoutineTemplateStoreTest
         )
     }
 
+    @Test
+    fun loadTemplateCachesAcrossRepeatedReadsAndRefreshesOnSave()
+    {
+        val store = InMemoryKeyValueStore()
+        val templateStore = RoutineTemplateStore(store)
+        val first = RoutineTemplate(
+            modes = listOf(ModeDefinition("fasting", "Fast", "tulsi")),
+            tasks = listOf(templateTask("a", TaskModeRule.ALWAYS)),
+        )
+        templateStore.saveTemplate(first)
+
+        val readOne = templateStore.loadTemplate()
+        val readTwo = templateStore.loadTemplate()
+        assertEquals(first, readOne)
+        assertTrue(readOne === readTwo)
+        assertEquals(templateStore.templateVersion(readOne), templateStore.templateVersion(readTwo))
+
+        val second = first.copy(
+            modes = listOf(ModeDefinition("contest", "Contest", "trophy")),
+        )
+        templateStore.saveTemplate(second)
+
+        val readThree = templateStore.loadTemplate()
+        assertEquals(second, readThree)
+        assertFalse(readOne === readThree)
+    }
+
     private fun templateTask(id: String, rule: TaskModeRule): TemplateTask
     {
         return TemplateTask(

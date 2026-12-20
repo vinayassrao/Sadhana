@@ -7,14 +7,22 @@ import java.time.LocalDate
 
 class RoutineRepository(private val store: KeyValueStore)
 {
+    private val objectCache = HashMap<String, Pair<String, JSONObject>>()
+
     private fun readObject(key: String): JSONObject
     {
         val raw = store.readString(key)
         if (raw.isNullOrEmpty())
         {
+            objectCache.remove(key)
             return JSONObject()
         }
-        return try
+        val cached = objectCache[key]
+        if (cached != null && cached.first == raw)
+        {
+            return cached.second
+        }
+        val parsed = try
         {
             JSONObject(raw)
         }
@@ -22,6 +30,15 @@ class RoutineRepository(private val store: KeyValueStore)
         {
             JSONObject()
         }
+        objectCache[key] = raw to parsed
+        return parsed
+    }
+
+    private fun writeObject(key: String, value: JSONObject)
+    {
+        val serialized = value.toString()
+        store.writeString(key, serialized)
+        objectCache[key] = serialized to value
     }
 
     fun expandedSet(): MutableSet<String>
@@ -76,8 +93,9 @@ class RoutineRepository(private val store: KeyValueStore)
     {
         val all = readObject(SchemaKeys.KEY_PLAN)
         val cached = all.optJSONArray(date)
-        val template = RoutineTemplateStore(store).loadTemplate()
-        val templateVersion = template.hashCode().toString()
+        val templateStore = RoutineTemplateStore(store)
+        val template = templateStore.loadTemplate()
+        val templateVersion = templateStore.templateVersion(template)
         val versions = readObject(KEY_PLAN_TEMPLATE_SIGNATURES)
         val cachedVersion = versions.optString(date)
         if (cached != null && !hasLegacySandhyavandhane(cached) &&
@@ -91,7 +109,7 @@ class RoutineRepository(private val store: KeyValueStore)
         )
         {
             versions.put(date, templateVersion)
-            store.writeString(KEY_PLAN_TEMPLATE_SIGNATURES, versions.toString())
+            writeObject(KEY_PLAN_TEMPLATE_SIGNATURES, versions)
             return cached
         }
         if (!InputSanitizer.isValidDateKey(date))
@@ -106,9 +124,9 @@ class RoutineRepository(private val store: KeyValueStore)
             template,
         )
         all.put(date, generated)
-        store.writeString(SchemaKeys.KEY_PLAN, all.toString())
+        writeObject(SchemaKeys.KEY_PLAN, all)
         versions.put(date, templateVersion)
-        store.writeString(KEY_PLAN_TEMPLATE_SIGNATURES, versions.toString())
+        writeObject(KEY_PLAN_TEMPLATE_SIGNATURES, versions)
         return generated
     }
 
@@ -213,14 +231,15 @@ class RoutineRepository(private val store: KeyValueStore)
         {
             all.remove(date)
         }
-        store.writeString(SchemaKeys.KEY_META, all.toString())
+        writeObject(SchemaKeys.KEY_META, all)
         rebuildPlan(date)
         return enabled
     }
 
     private fun rebuildPlan(date: String)
     {
-        val template = RoutineTemplateStore(store).loadTemplate()
+        val templateStore = RoutineTemplateStore(store)
+        val template = templateStore.loadTemplate()
         val all = readObject(SchemaKeys.KEY_PLAN)
         all.put(
             date,
@@ -231,16 +250,17 @@ class RoutineRepository(private val store: KeyValueStore)
                 template,
             ),
         )
-        store.writeString(SchemaKeys.KEY_PLAN, all.toString())
+        writeObject(SchemaKeys.KEY_PLAN, all)
         val versions = readObject(KEY_PLAN_TEMPLATE_SIGNATURES)
-        versions.put(date, template.hashCode().toString())
-        store.writeString(KEY_PLAN_TEMPLATE_SIGNATURES, versions.toString())
+        versions.put(date, templateStore.templateVersion(template))
+        writeObject(KEY_PLAN_TEMPLATE_SIGNATURES, versions)
     }
 
     fun syncPlansWithTemplate()
     {
         val today = LocalDate.now()
         val weekStart = WidgetWeekRange.start(today)
+        val pruneCutoff = weekStart.minusDays(14)
         val dates = LinkedHashSet<String>()
         for (offset in 0L..6L)
         {
@@ -248,21 +268,37 @@ class RoutineRepository(private val store: KeyValueStore)
         }
 
         val plans = readObject(SchemaKeys.KEY_PLAN)
+        val stalePlanDates = ArrayList<String>()
         val planDates = plans.keys()
         while (planDates.hasNext())
         {
             val date = planDates.next()
-            if (InputSanitizer.isValidDateKey(date) &&
-                !LocalDate.parse(date).isBefore(weekStart)
-            )
+            if (InputSanitizer.isValidDateKey(date))
             {
-                dates.add(date)
+                val parsed = LocalDate.parse(date)
+                if (parsed.isBefore(pruneCutoff))
+                {
+                    stalePlanDates.add(date)
+                }
+                else if (!parsed.isBefore(weekStart))
+                {
+                    dates.add(date)
+                }
             }
+        }
+        for (staleDate in stalePlanDates)
+        {
+            plans.remove(staleDate)
         }
 
         val templateStore = RoutineTemplateStore(store)
         val template = templateStore.loadTemplate()
+        val templateVersion = templateStore.templateVersion(template)
         val versions = readObject(KEY_PLAN_TEMPLATE_SIGNATURES)
+        for (staleDate in stalePlanDates)
+        {
+            versions.remove(staleDate)
+        }
         val customEntries = readObject(SchemaKeys.KEY_CUSTOM)
         for (date in dates)
         {
@@ -275,10 +311,10 @@ class RoutineRepository(private val store: KeyValueStore)
                     template,
                 ),
             )
-            versions.put(date, template.hashCode().toString())
+            versions.put(date, templateVersion)
         }
-        store.writeString(SchemaKeys.KEY_PLAN, plans.toString())
-        store.writeString(KEY_PLAN_TEMPLATE_SIGNATURES, versions.toString())
+        writeObject(SchemaKeys.KEY_PLAN, plans)
+        writeObject(KEY_PLAN_TEMPLATE_SIGNATURES, versions)
     }
 
     fun toggleGroupDone(date: String, id: String)
@@ -314,7 +350,7 @@ class RoutineRepository(private val store: KeyValueStore)
         {
             all.put(date, JSONArray(set.toList()))
         }
-        store.writeString(SchemaKeys.KEY_DONE, all.toString())
+        writeObject(SchemaKeys.KEY_DONE, all)
     }
 
     fun allReminders(): JSONObject
@@ -353,7 +389,7 @@ class RoutineRepository(private val store: KeyValueStore)
         {
             all.put(date, day)
         }
-        store.writeString(SchemaKeys.KEY_REMINDERS, all.toString())
+        writeObject(SchemaKeys.KEY_REMINDERS, all)
     }
 
     fun isDone(date: String, id: String): Boolean
@@ -414,8 +450,12 @@ class RoutineRepository(private val store: KeyValueStore)
 
     private fun isDayComplete(date: String): Boolean
     {
-        val plan = planFor(date)
         val done = doneSetFor(date)
+        if (done.isEmpty())
+        {
+            return false
+        }
+        val plan = planFor(date)
         var total = 0
         for (index in 0 until plan.length())
         {
@@ -536,7 +576,7 @@ class RoutineRepository(private val store: KeyValueStore)
         {
             all.put(date, JSONArray(set.toList()))
         }
-        store.writeString(SchemaKeys.KEY_DONE, all.toString())
+        writeObject(SchemaKeys.KEY_DONE, all)
     }
 
     fun markDone(date: String, id: String)
@@ -564,7 +604,7 @@ class RoutineRepository(private val store: KeyValueStore)
             }
         }
         all.put(date, JSONArray(set.toList()))
-        store.writeString(SchemaKeys.KEY_DONE, all.toString())
+        writeObject(SchemaKeys.KEY_DONE, all)
     }
 
     fun toggleExpanded(date: String, id: String)
@@ -617,8 +657,8 @@ class RoutineRepository(private val store: KeyValueStore)
         dayPlan.put(planEntry)
         planAll.put(date, dayPlan)
 
-        store.writeString(SchemaKeys.KEY_CUSTOM, customAll.toString())
-        store.writeString(SchemaKeys.KEY_PLAN, planAll.toString())
+        writeObject(SchemaKeys.KEY_CUSTOM, customAll)
+        writeObject(SchemaKeys.KEY_PLAN, planAll)
         if (isList)
         {
             val expanded = expandedSet()
@@ -641,7 +681,7 @@ class RoutineRepository(private val store: KeyValueStore)
         if (dayCustom != null && appendSubToEntries(dayCustom, parentId, subId, cleanTitle))
         {
             customAll.put(date, dayCustom)
-            store.writeString(SchemaKeys.KEY_CUSTOM, customAll.toString())
+            writeObject(SchemaKeys.KEY_CUSTOM, customAll)
         }
 
         val planAll = readObject(SchemaKeys.KEY_PLAN)
@@ -649,7 +689,7 @@ class RoutineRepository(private val store: KeyValueStore)
         if (dayPlan != null && appendSubToEntries(dayPlan, parentId, subId, cleanTitle))
         {
             planAll.put(date, dayPlan)
-            store.writeString(SchemaKeys.KEY_PLAN, planAll.toString())
+            writeObject(SchemaKeys.KEY_PLAN, planAll)
         }
     }
 
@@ -685,7 +725,7 @@ class RoutineRepository(private val store: KeyValueStore)
         {
             customAll.put(date, updatedCustom)
         }
-        store.writeString(SchemaKeys.KEY_CUSTOM, customAll.toString())
+        writeObject(SchemaKeys.KEY_CUSTOM, customAll)
 
         val planAll = readObject(SchemaKeys.KEY_PLAN)
         val planEntries = planAll.optJSONArray(date) ?: JSONArray()
@@ -710,7 +750,7 @@ class RoutineRepository(private val store: KeyValueStore)
         {
             planAll.put(date, updatedPlan)
         }
-        store.writeString(SchemaKeys.KEY_PLAN, planAll.toString())
+        writeObject(SchemaKeys.KEY_PLAN, planAll)
 
         val doneAll = readObject(SchemaKeys.KEY_DONE)
         val doneSet = extractDoneSet(doneAll, date)
@@ -723,7 +763,7 @@ class RoutineRepository(private val store: KeyValueStore)
         {
             doneAll.put(date, JSONArray(doneSet.toList()))
         }
-        store.writeString(SchemaKeys.KEY_DONE, doneAll.toString())
+        writeObject(SchemaKeys.KEY_DONE, doneAll)
 
         val expanded = expandedSet()
         expanded.removeAll(
@@ -747,7 +787,7 @@ class RoutineRepository(private val store: KeyValueStore)
             {
                 remindersAll.remove(date)
             }
-            store.writeString(SchemaKeys.KEY_REMINDERS, remindersAll.toString())
+            writeObject(SchemaKeys.KEY_REMINDERS, remindersAll)
         }
     }
 

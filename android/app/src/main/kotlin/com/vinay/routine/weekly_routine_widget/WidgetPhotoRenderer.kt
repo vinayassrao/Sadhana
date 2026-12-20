@@ -27,11 +27,22 @@ object WidgetPhotoRenderer
         }
     }
 
+    private val backdropCache = LruCache<Int, Bitmap>(16)
+
     fun renderBackdrop(color: Int): Bitmap
     {
-        val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-        bitmap.setPixel(0, 0, color)
-        return bitmap
+        synchronized(backdropCache)
+        {
+            val cached = backdropCache.get(color)
+            if (cached != null)
+            {
+                return cached
+            }
+            val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            bitmap.setPixel(0, 0, color)
+            backdropCache.put(color, bitmap)
+            return bitmap
+        }
     }
 
     fun render(theme: WidgetTheme): Bitmap?

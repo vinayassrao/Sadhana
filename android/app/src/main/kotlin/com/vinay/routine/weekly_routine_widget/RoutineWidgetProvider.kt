@@ -234,7 +234,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
             views.setTextViewText(
                 R.id.widget_date,
                 (
-                    selected.format(DateTimeFormatter.ofPattern("EEE · d MMM", Locale.US)) +
+                    selected.format(HEADER_DATE_FORMAT) +
                         " · ${repo.completedDayStreak(selected)}D"
                     ).uppercase(Locale.US),
             )
@@ -635,6 +635,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
         }
 
         private val DATE_KEY_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
+        private val HEADER_DATE_FORMAT = DateTimeFormatter.ofPattern("EEE · d MMM", Locale.US)
         private val dayLetters = arrayOf("S", "M", "T", "W", "T", "F", "S")
         private const val TAG = "RoutineWidgetProvider"
         private val dayRingIds = intArrayOf(

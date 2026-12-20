@@ -13,6 +13,11 @@ class RoutineTemplateStore(private val store: KeyValueStore)
         {
             return resetToDefault()
         }
+        val cached = cachedEntry
+        if (cached != null && cached.rawJson == raw)
+        {
+            return cached.template
+        }
         val template = try
         {
             fromJson(JSONObject(raw))
@@ -21,6 +26,32 @@ class RoutineTemplateStore(private val store: KeyValueStore)
         {
             return resetToDefault()
         }
+        val migratedTemplate = migrateIfNeeded(template)
+        if (migratedTemplate == null)
+        {
+            cacheEntry(raw, template)
+            return template
+        }
+        saveTemplate(migratedTemplate)
+        return migratedTemplate
+    }
+
+    fun saveTemplate(template: RoutineTemplate)
+    {
+        val serialized = toJson(template).toString()
+        store.writeString(KEY_ROUTINE_TEMPLATE, serialized)
+        if (migrateIfNeeded(template) == null)
+        {
+            cacheEntry(serialized, template)
+        }
+        else
+        {
+            cachedEntry = null
+        }
+    }
+
+    private fun migrateIfNeeded(template: RoutineTemplate): RoutineTemplate?
+    {
         val migratedModes = ArrayList<ModeDefinition>(template.modes.size)
         var changed = false
         for (mode in template.modes)
@@ -77,19 +108,22 @@ class RoutineTemplateStore(private val store: KeyValueStore)
         }
         if (!changed)
         {
-            return template
+            return null
         }
-        val migratedTemplate = template.copy(
+        return template.copy(
             modes = migratedModes,
             tasks = migratedTasks,
         )
-        saveTemplate(migratedTemplate)
-        return migratedTemplate
     }
 
-    fun saveTemplate(template: RoutineTemplate)
+    fun templateVersion(template: RoutineTemplate): String
     {
-        store.writeString(KEY_ROUTINE_TEMPLATE, toJson(template).toString())
+        val cached = cachedEntry
+        if (cached != null && cached.template == template)
+        {
+            return cached.version
+        }
+        return template.hashCode().toString()
     }
 
     fun resetToDefault(): RoutineTemplate
@@ -236,6 +270,24 @@ class RoutineTemplateStore(private val store: KeyValueStore)
     companion object
     {
         const val KEY_ROUTINE_TEMPLATE = "routine_template_v1"
+
+        private data class CachedTemplate(
+            val rawJson: String,
+            val template: RoutineTemplate,
+            val version: String,
+        )
+
+        @Volatile
+        private var cachedEntry: CachedTemplate? = null
+
+        private fun cacheEntry(rawJson: String, template: RoutineTemplate)
+        {
+            cachedEntry = CachedTemplate(
+                rawJson = rawJson,
+                template = template,
+                version = template.hashCode().toString(),
+            )
+        }
 
         fun defaultTemplate(): RoutineTemplate
         {
