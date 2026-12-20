@@ -11,10 +11,6 @@ import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import androidx.core.graphics.ColorUtils
 
-private data class TaskBadge(
-    val icon: Int,
-)
-
 class RoutineWidgetService : RemoteViewsService()
 {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory
@@ -37,7 +33,7 @@ class RoutineRowsFactory(
     override fun onDataSetChanged()
     {
         val repo = RoutineRepository.create(context)
-        val store = SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
+        val store = SadhanaStoreFactory.prefsStore(context)
         val rawDate = store.readString(SchemaKeys.KEY_WIDGET_DATE)
         val date = if (InputSanitizer.isValidDateKey(rawDate)) rawDate.orEmpty() else
         {
@@ -65,14 +61,6 @@ class RoutineRowsFactory(
             return views
         }
         val row = rows[position]
-        val badge = if (row.kind == WidgetRowProjector.ROW_ADD_SUB)
-        {
-            TaskBadge(R.drawable.ic_add)
-        }
-        else
-        {
-            badgeFor(row)
-        }
         val rowColor = if (row.completed)
         {
             val blendAmount = if (theme.palette.isDark) 0.18f else 0.13f
@@ -99,20 +87,22 @@ class RoutineRowsFactory(
                 ColorUtils.setAlphaComponent(theme.mutedText, 58)
             },
         )
-        val badgeBitmap = if (row.kind != WidgetRowProjector.ROW_ADD_SUB &&
-            row.symbolKey.isNotEmpty()
-        )
+        val badgeBitmap = if (row.kind == WidgetRowProjector.ROW_ADD_SUB)
         {
-            WidgetIconRenderer.symbolBadgeBitmap(
-                context,
-                row.symbolKey,
-                theme,
-                row.completed,
-            )
+            WidgetIconRenderer.badgeBitmap(context, R.drawable.ic_add, theme, row.completed)
         }
         else
         {
-            WidgetIconRenderer.badgeBitmap(context, badge.icon, theme, row.completed)
+            WidgetIconRenderer.symbolBadgeBitmap(
+                context,
+                row.symbolKey.ifBlank(
+                    {
+                        fallbackSymbolKey(row)
+                    },
+                ),
+                theme,
+                row.completed,
+            )
         }
         views.setImageViewBitmap(R.id.row_badge, badgeBitmap)
         views.setTextViewText(R.id.row_title, row.title)
@@ -133,7 +123,7 @@ class RoutineRowsFactory(
                 context,
                 theme.accent,
                 row.completed,
-                foreground = contrastColor(theme.accent),
+                foreground = UiThemeKit.contrastColor(theme.accent),
             ),
         )
         views.setViewVisibility(R.id.row_expand, View.GONE)
@@ -253,34 +243,28 @@ class RoutineRowsFactory(
         views.setOnClickFillInIntent(viewId, fillIn)
     }
 
-    private fun badgeFor(row: WidgetRow): TaskBadge
+    private fun fallbackSymbolKey(row: WidgetRow): String
     {
         return when
         {
-            row.id == "sandhya" || row.id == "sandhya_am" || row.id == "sandhya_pm" ->
-                TaskBadge(R.drawable.ic_vec_lotus)
-            row.id == "slokas_am" || row.id == "slokas_pm" ||
-                row.id == "special_sloka" || row.id in SLOKA_SUB_IDS ->
-            {
-                TaskBadge(R.drawable.ic_vec_diya)
-            }
-            row.id == "jog" -> TaskBadge(R.drawable.ic_vec_runner)
-            row.id == "temple" -> TaskBadge(R.drawable.ic_vec_temple)
-            row.id == "daytime" && row.title == "Job" -> TaskBadge(R.drawable.ic_vec_laptop)
-            row.id == "daytime" -> TaskBadge(R.drawable.ic_vec_game)
-            row.id == "workout" -> TaskBadge(R.drawable.ic_vec_dumbbell)
-            row.id == "udemy" -> TaskBadge(R.drawable.ic_vec_book)
-            row.id == "contest" -> TaskBadge(R.drawable.ic_vec_trophy)
-            row.id == "coding" || row.id.startsWith("code_") ->
-                TaskBadge(R.drawable.ic_vec_terminal)
-            row.id == "journal" -> TaskBadge(R.drawable.ic_vec_journal)
-            else -> TaskBadge(R.drawable.ic_vec_spark)
+            row.id == "sandhya" || row.id == "sandhya_am" || row.id == "sandhya_pm" -> "lotus"
+            row.id == "slokas_am" || row.id == "slokas_pm" || row.id == "special_sloka" -> "diya"
+            row.id == "jog" -> "runner"
+            row.id == "temple" -> "temple"
+            row.id == "daytime" && row.title == "Job" -> "laptop"
+            row.id == "daytime" -> "game"
+            row.id == "workout" -> "dumbbell"
+            row.id == "udemy" -> "book"
+            row.id == "contest" -> "trophy"
+            row.id == "coding" || row.id.startsWith("code_") -> "terminal"
+            row.id == "journal" -> "journal"
+            else -> "spark"
         }
     }
 
     private fun dp(value: Int): Int
     {
-        return (value * context.resources.displayMetrics.density).toInt()
+        return UiThemeKit.dp(context, value)
     }
 
     private fun stableId(row: WidgetRow): Long
@@ -338,18 +322,6 @@ class RoutineRowsFactory(
         }
     }
 
-    private fun contrastColor(background: Int): Int
-    {
-        return if (ColorUtils.calculateLuminance(background) > 0.62)
-        {
-            Color.rgb(17, 24, 39)
-        }
-        else
-        {
-            Color.WHITE
-        }
-    }
-
     override fun getLoadingView(): RemoteViews?
     {
         return null
@@ -369,17 +341,5 @@ class RoutineRowsFactory(
     override fun hasStableIds(): Boolean
     {
         return true
-    }
-
-    companion object
-    {
-        private val SLOKA_SUB_IDS = setOf(
-            "aditya",
-            "subrahmanya",
-            "ganapathi_am",
-            "ramaraksha",
-            "ganapathi_pm",
-            "hanuman",
-        )
     }
 }

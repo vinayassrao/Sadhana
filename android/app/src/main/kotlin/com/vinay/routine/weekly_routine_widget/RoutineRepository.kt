@@ -76,7 +76,7 @@ class RoutineRepository(private val store: KeyValueStore)
     {
         val all = readObject(SchemaKeys.KEY_PLAN)
         val cached = all.optJSONArray(date)
-        val template = RoutineTemplateStore(store).readTemplate()
+        val template = RoutineTemplateStore(store).loadTemplate()
         val templateVersion = template.hashCode().toString()
         val versions = readObject(KEY_PLAN_TEMPLATE_SIGNATURES)
         val cachedVersion = versions.optString(date)
@@ -191,7 +191,7 @@ class RoutineRepository(private val store: KeyValueStore)
 
     private fun rebuildPlan(date: String)
     {
-        val template = RoutineTemplateStore(store).readTemplate()
+        val template = RoutineTemplateStore(store).loadTemplate()
         val all = readObject(SchemaKeys.KEY_PLAN)
         all.put(
             date,
@@ -772,9 +772,7 @@ class RoutineRepository(private val store: KeyValueStore)
 
         fun create(context: Context): RoutineRepository
         {
-            return RoutineRepository(
-                SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME),
-            )
+            return SadhanaStoreFactory.routineRepository(context)
         }
     }
 }

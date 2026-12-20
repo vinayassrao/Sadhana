@@ -59,7 +59,7 @@ class WidgetActionActivity : Activity()
         {
             if (InputSanitizer.isValidDateKey(rawDate) && rawDate != null)
             {
-                val store = SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
+                val store = SadhanaStoreFactory.prefsStore(this)
                 if (store.readString(SchemaKeys.KEY_WIDGET_DATE) != rawDate)
                 {
                     store.writeString(SchemaKeys.KEY_WIDGET_DATE, rawDate)
@@ -76,7 +76,7 @@ class WidgetActionActivity : Activity()
         if (intent.action == SchemaKeys.ACTION_TOGGLE_FILTER)
         {
             val showAll = intent.getBooleanExtra("showAll", false)
-            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
+            SadhanaStoreFactory.prefsStore(this)
                 .writeString(SchemaKeys.KEY_WIDGET_SHOW_ALL, showAll.toString())
             RoutineWidgetProvider.refreshInteractive(this)
             closeQuietly()
@@ -232,7 +232,7 @@ class WidgetActionActivity : Activity()
 
     private fun dp(value: Int): Int
     {
-        return (value * resources.displayMetrics.density).toInt()
+        return UiThemeKit.dp(this, value)
     }
 
     private fun buildTextInput(ctx: ContextThemeWrapper, hintText: String): EditText
@@ -249,7 +249,7 @@ class WidgetActionActivity : Activity()
     {
         val ctx = themedContext()
         val widgetTheme = WidgetTheme.read(
-            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
+            SadhanaStoreFactory.prefsStore(this)
                 .readString(SchemaKeys.KEY_THEME),
         )
         val input = buildTextInput(ctx, "Task or list name (e.g. Grocery)")
@@ -322,7 +322,6 @@ class WidgetActionActivity : Activity()
                 row.gravity = Gravity.CENTER_VERTICAL
                 val titleView = TextView(ctx)
                 titleView.text = title
-                titleView.setTextColor(widgetTheme.text)
                 val titleParams = LinearLayout.LayoutParams(0, dp(40), 1f)
                 row.addView(titleView, titleParams)
                 val removeButton = Button(ctx)

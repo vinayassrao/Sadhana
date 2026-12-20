@@ -1,17 +1,12 @@
 package com.vinay.routine.weekly_routine_widget
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
-import android.content.DialogInterface
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Bundle
 import android.content.res.Resources
 import android.text.TextUtils
@@ -38,12 +33,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.slider.Slider
-import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.time.LocalDateTime
 import java.util.Locale
-import kotlin.math.roundToInt
 
 private data class ThemeCardBinding(
     val card: MaterialCardView,
@@ -76,11 +68,14 @@ class MainActivity : AppCompatActivity()
     private lateinit var appearanceScroll: ScrollView
     private lateinit var routineScroll: ScrollView
     private lateinit var routineContent: LinearLayout
-    private lateinit var routineTaskList: LinearLayout
     private lateinit var appearanceTabButton: MaterialButton
     private lateinit var routineTabButton: MaterialButton
-    private lateinit var routineAddButton: MaterialButton
-    private lateinit var routineResetButton: MaterialButton
+    private lateinit var routineTabController: RoutineTabController
+    private val photoManager by lazy(
+        {
+            GalleryPhotoManager(this)
+        },
+    )
     private lateinit var preview: WidgetPreviewView
     private lateinit var scrimSlider: Slider
     private lateinit var blurSlider: Slider
@@ -100,7 +95,6 @@ class MainActivity : AppCompatActivity()
     private var theme = WidgetTheme.initial()
     private var selectedThemeFilter = ThemeFilter.ALL
     private var activeStudioTab = StudioTab.APPEARANCE
-    private var selectedRoutineWeekday: Int? = null
     private lateinit var savedTheme: WidgetTheme
     private val draftPhotoFiles = linkedSetOf<String>()
     private val sectionCards = mutableListOf<MaterialCardView>()
@@ -110,7 +104,6 @@ class MainActivity : AppCompatActivity()
     private val themeCards = linkedMapOf<String, ThemeCardBinding>()
     private val themeFilterButtons = linkedMapOf<ThemeFilter, MaterialButton>()
     private val accentSwatches = linkedMapOf<Int, AccentSwatchBinding>()
-    private val routineWeekdayButtons = linkedMapOf<Int?, ImageView>()
     private val accentPalettes = listOf(
         "solar_ember",
         "sacred_kumkum",
@@ -134,7 +127,7 @@ class MainActivity : AppCompatActivity()
         {
             try
             {
-                val importedTheme = importGalleryPhoto(uri)
+                val importedTheme = photoManager.importGalleryPhoto(uri, theme)
                 draftPhotoFiles.addAll(
                     listOfNotNull(importedTheme.photoPath, importedTheme.widgetPhotoPath),
                 )
@@ -182,15 +175,11 @@ class MainActivity : AppCompatActivity()
             RoutineWidgetProvider.refreshAll(this)
         }
         savedTheme = WidgetTheme.read(
-            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
-                .readString(SchemaKeys.KEY_THEME),
+            SadhanaStoreFactory.prefsStore(this).readString(SchemaKeys.KEY_THEME),
         )
         motivationSettings = try
         {
-            MotivationNoteStore(
-                SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
-                filesDir,
-            ).readSettings()
+            SadhanaStoreFactory.motivationStore(this).readSettings()
         }
         catch (error: IOException)
         {
@@ -228,10 +217,7 @@ class MainActivity : AppCompatActivity()
         {
             try
             {
-                motivationSettings = MotivationNoteStore(
-                    SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
-                    filesDir,
-                ).readSettings()
+                motivationSettings = SadhanaStoreFactory.motivationStore(this).readSettings()
                 motivationEnabledSwitch.setOnCheckedChangeListener(null)
                 motivationEnabledSwitch.isChecked = motivationSettings.enabled
                 bindMotivationEnabledSwitch()
@@ -253,7 +239,7 @@ class MainActivity : AppCompatActivity()
     {
         if (isFinishing)
         {
-            discardDraftPhotos()
+            photoManager.discardDraftPhotos(draftPhotoFiles)
         }
         super.onDestroy()
     }
@@ -383,10 +369,18 @@ class MainActivity : AppCompatActivity()
         routineScroll.isFillViewport = false
         routineContent = LinearLayout(this)
         routineContent.orientation = LinearLayout.VERTICAL
-        routineTemplate = RoutineTemplateStore(
-            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
-        ).loadTemplate()
-        buildRoutineSection(routineContent)
+        routineTemplate = SadhanaStoreFactory.templateStore(this).loadTemplate()
+        routineTabController = RoutineTabController(
+            context = this,
+            onOpenTaskEditor = ::openTaskEditor,
+            onTemplateChanged = ::refreshRoutineTemplate,
+        )
+        routineTabController.buildRoutineSection(
+            content = routineContent,
+            initialTheme = theme,
+            initialTemplate = routineTemplate,
+            styleButton = ::styleButton,
+        )
         routineScroll.addView(
             routineContent,
             FrameLayout.LayoutParams(
@@ -412,70 +406,6 @@ class MainActivity : AppCompatActivity()
         )
         setContentView(studioRoot)
         ViewCompat.requestApplyInsets(studioRoot)
-    }
-
-    private fun buildRoutineSection(content: LinearLayout)
-    {
-        val actionRow = LinearLayout(this)
-        actionRow.orientation = LinearLayout.HORIZONTAL
-        routineAddButton = MaterialButton(this)
-        routineAddButton.text = "+ Add Task"
-        styleButton(routineAddButton)
-        routineAddButton.setOnClickListener(
-            {
-                openTaskEditor(null, -1)
-            },
-        )
-        actionRow.addView(routineAddButton, LinearLayout.LayoutParams(0, dp(44), 1f))
-        routineResetButton = MaterialButton(this)
-        routineResetButton.text = "Reset"
-        styleButton(routineResetButton)
-        routineResetButton.setOnClickListener(
-            {
-                confirmResetTemplate()
-            },
-        )
-        val resetParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-        resetParams.marginStart = dp(8)
-        actionRow.addView(routineResetButton, resetParams)
-        content.addView(actionRow, matchWrap(top = 14))
-
-        val weekdayRow = LinearLayout(this)
-        weekdayRow.orientation = LinearLayout.HORIZONTAL
-        val weekdays = listOf(
-            Triple(null, "ALL", "All days"),
-            Triple(7, "S", "Sunday"),
-            Triple(1, "M", "Monday"),
-            Triple(2, "T", "Tuesday"),
-            Triple(3, "W", "Wednesday"),
-            Triple(4, "T", "Thursday"),
-            Triple(5, "F", "Friday"),
-            Triple(6, "S", "Saturday"),
-        )
-        for ((day, _, contentDescription) in weekdays)
-        {
-            val button = ImageView(this)
-            button.scaleType = ImageView.ScaleType.CENTER_INSIDE
-            button.contentDescription = contentDescription
-            button.isClickable = true
-            button.isFocusable = true
-            button.setOnClickListener(
-                {
-                    selectedRoutineWeekday = day
-                    renderRoutineWeekdayButtons()
-                    renderRoutineTasks()
-                },
-            )
-            weekdayRow.addView(button, LinearLayout.LayoutParams(0, dp(40), 1f))
-            routineWeekdayButtons[day] = button
-        }
-        val weekdayRowParams = matchWrap(top = 12)
-        content.addView(weekdayRow, weekdayRowParams)
-        routineTaskList = LinearLayout(this)
-        routineTaskList.orientation = LinearLayout.VERTICAL
-        content.addView(routineTaskList, matchWrap(top = 10))
-        renderRoutineWeekdayButtons()
-        renderRoutineTasks()
     }
 
     private fun renderStudioTabs()
@@ -510,275 +440,6 @@ class MainActivity : AppCompatActivity()
         appearanceScroll.visibility = if (appearanceSelected) View.VISIBLE else View.GONE
         routineScroll.visibility = if (routineSelected) View.VISIBLE else View.GONE
         saveButton.visibility = if (appearanceSelected) View.VISIBLE else View.GONE
-
-        routineAddButton.backgroundTintList = ColorStateList.valueOf(theme.accent)
-        routineAddButton.setTextColor(activeAccentText)
-        routineResetButton.backgroundTintList = ColorStateList.valueOf(theme.surface)
-        routineResetButton.setTextColor(theme.accent)
-        routineResetButton.strokeWidth = dp(1)
-        routineResetButton.setStrokeColor(ColorStateList.valueOf(hairline(theme.mutedText)))
-    }
-
-    private fun renderRoutineWeekdayButtons()
-    {
-        routineWeekdayButtons.forEach(
-            {
-                (day, button) ->
-                val selected = day == selectedRoutineWeekday
-                val label = when (day)
-                {
-                    null -> "ALL"
-                    7, 6 -> "S"
-                    1 -> "M"
-                    2 -> "T"
-                    3 -> "W"
-                    4 -> "T"
-                    5 -> "F"
-                    else -> ""
-                }
-                button.setImageBitmap(
-                    WidgetIconRenderer.weekDashBitmap(
-                        this,
-                        label,
-                        0,
-                        0,
-                        selected,
-                        theme,
-                    ),
-                )
-            },
-        )
-    }
-
-    private fun renderRoutineTasks()
-    {
-        routineTaskList.removeAllViews()
-        val templateTasks = routineTemplate.tasks
-        for (index in templateTasks.indices)
-        {
-            val task = templateTasks[index]
-            val selectedDay = selectedRoutineWeekday
-            if (selectedDay != null &&
-                task.daysOfWeek.isNotEmpty() &&
-                selectedDay !in task.daysOfWeek
-            )
-            {
-                continue
-            }
-            routineTaskList.addView(
-                routineTaskCard(task, index),
-                matchWrap(top = if (routineTaskList.childCount == 0) 0 else 8),
-            )
-        }
-        if (routineTaskList.childCount == 0)
-        {
-            val empty = routineTextLabel("No tasks for this day", 13f, false, theme.mutedText)
-            empty.setPadding(dp(8), dp(12), dp(8), dp(12))
-            routineTaskList.addView(empty, matchWrap())
-        }
-    }
-
-    private fun routineTaskCard(task: TemplateTask, index: Int): MaterialCardView
-    {
-        val card = MaterialCardView(this)
-        card.radius = dp(18).toFloat()
-        card.cardElevation = 0f
-        card.strokeWidth = dp(1)
-        card.setCardBackgroundColor(theme.surface)
-        card.setStrokeColor(ColorStateList.valueOf(hairline(theme.mutedText)))
-
-        val body = LinearLayout(this)
-        body.orientation = LinearLayout.VERTICAL
-        body.setPadding(dp(12), dp(11), dp(12), dp(10))
-
-        val titleRow = LinearLayout(this)
-        titleRow.orientation = LinearLayout.HORIZONTAL
-        titleRow.gravity = Gravity.CENTER_VERTICAL
-        val badge = ImageView(this)
-        badge.setImageBitmap(
-            WidgetIconRenderer.symbolBadgeBitmap(
-                this,
-                task.symbolKey,
-                theme,
-                completed = false,
-                sizeDp = 38,
-                iconDp = 20,
-            ),
-        )
-        titleRow.addView(badge, LinearLayout.LayoutParams(dp(42), dp(42)))
-
-        val titleColumn = LinearLayout(this)
-        titleColumn.orientation = LinearLayout.VERTICAL
-        val title = routineTextLabel(task.title, 14f, true, theme.text)
-        title.maxLines = 2
-        title.ellipsize = TextUtils.TruncateAt.END
-        titleColumn.addView(title, matchWrap())
-        val timeText = if (task.timeLabel.isBlank())
-        {
-            task.subtitle
-        }
-        else
-        {
-            "${task.subtitle} · ${task.timeLabel.uppercase(Locale.ROOT)}"
-        }
-        titleColumn.addView(
-            routineTextLabel(timeText, 10f, false, theme.mutedText),
-            matchWrap(top = 2),
-        )
-        titleColumn.addView(
-            routineTextLabel(weekdaySummary(task.daysOfWeek), 10f, false, theme.mutedText),
-            matchWrap(top = 2),
-        )
-        if (task.modeRule != TaskModeRule.ALWAYS)
-        {
-            val mode = routineTemplate.modes.firstOrNull(
-                {
-                    item -> item.id == task.modeId
-                },
-            )
-            val ruleLabel = if (task.modeRule == TaskModeRule.ONLY_WHEN_ON)
-            {
-                "ONLY WHEN"
-            }
-            else
-            {
-                "HIDE WHEN"
-            }
-            val modeBadge = TextView(this)
-            modeBadge.text = "$ruleLabel ${mode?.label ?: task.modeId.orEmpty()}"
-            modeBadge.textSize = 9f
-            modeBadge.setTypeface(modeBadge.typeface, Typeface.BOLD)
-            modeBadge.setTextColor(theme.accent)
-            modeBadge.background = roundedBackground(
-                Color.argb(
-                    24,
-                    Color.red(theme.accent),
-                    Color.green(theme.accent),
-                    Color.blue(theme.accent),
-                ),
-                8,
-            )
-            modeBadge.setPadding(dp(7), dp(3), dp(7), dp(3))
-            titleColumn.addView(modeBadge, matchWrap(top = 5))
-        }
-        val titleParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        titleParams.marginStart = dp(9)
-        titleRow.addView(titleColumn, titleParams)
-        body.addView(titleRow, matchWrap())
-
-        val actions = LinearLayout(this)
-        actions.orientation = LinearLayout.HORIZONTAL
-        actions.gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        val upButton = routineActionButton("Up", "Move task up")
-        upButton.isEnabled = index > 0
-        upButton.alpha = if (upButton.isEnabled) 1f else 0.45f
-        upButton.setOnClickListener(
-            {
-                moveRoutineTask(index, index - 1)
-            },
-        )
-        actions.addView(upButton, ViewGroup.LayoutParams.WRAP_CONTENT, dp(32))
-        val downButton = routineActionButton("Down", "Move task down")
-        downButton.isEnabled = index < routineTemplate.tasks.lastIndex
-        downButton.alpha = if (downButton.isEnabled) 1f else 0.45f
-        downButton.setOnClickListener(
-            {
-                moveRoutineTask(index, index + 1)
-            },
-        )
-        val downParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            dp(32),
-        )
-        downParams.marginStart = dp(5)
-        actions.addView(downButton, downParams)
-        val deleteButton = routineActionButton("Delete", "Delete task")
-        deleteButton.setTextColor(theme.mutedText)
-        val deleteParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            dp(32),
-        )
-        deleteParams.marginStart = dp(5)
-        actions.addView(deleteButton, deleteParams)
-        deleteButton.setOnClickListener(
-            {
-                confirmDeleteRoutineTask(index)
-            },
-        )
-        body.addView(actions, matchWrap(top = 8))
-        card.addView(
-            body,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        card.setOnClickListener(
-            {
-                openTaskEditor(task.id, index)
-            },
-        )
-        return card
-    }
-
-    private fun routineActionButton(label: String, description: String): MaterialButton
-    {
-        val button = MaterialButton(this)
-        button.text = label
-        button.contentDescription = description
-        button.isAllCaps = false
-        button.cornerRadius = dp(12)
-        button.minHeight = dp(32)
-        button.minWidth = dp(44)
-        button.insetTop = 0
-        button.insetBottom = 0
-        button.setPadding(dp(7), 0, dp(7), 0)
-        button.textSize = 10f
-        button.backgroundTintList = ColorStateList.valueOf(theme.surface)
-        button.setTextColor(theme.accent)
-        button.strokeWidth = dp(1)
-        button.setStrokeColor(ColorStateList.valueOf(hairline(theme.mutedText)))
-        return button
-    }
-
-    private fun routineTextLabel(
-        text: String,
-        size: Float,
-        bold: Boolean,
-        color: Int,
-    ): TextView
-    {
-        val view = TextView(this)
-        view.text = text
-        view.textSize = size
-        view.setTextColor(color)
-        if (bold)
-        {
-            view.setTypeface(view.typeface, Typeface.BOLD)
-        }
-        return view
-    }
-
-    private fun weekdaySummary(days: Set<Int>): String
-    {
-        if (days.isEmpty() || days.size == 7)
-        {
-            return "Every day"
-        }
-        if (days == setOf(1, 2, 3, 4, 5))
-        {
-            return "Weekdays"
-        }
-        if (days == setOf(6, 7))
-        {
-            return "Sat · Sun"
-        }
-        val labels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-        return days.sorted().map(
-            {
-                day -> labels[day - 1]
-            },
-        ).joinToString(" · ")
     }
 
     private fun openTaskEditor(taskId: String?, index: Int)
@@ -793,72 +454,9 @@ class MainActivity : AppCompatActivity()
         taskEditorLauncher.launch(editorIntent)
     }
 
-    private fun moveRoutineTask(fromIndex: Int, toIndex: Int)
-    {
-        if (toIndex !in routineTemplate.tasks.indices)
-        {
-            return
-        }
-        val tasks = routineTemplate.tasks.toMutableList()
-        val moved = tasks[fromIndex]
-        tasks[fromIndex] = tasks[toIndex]
-        tasks[toIndex] = moved
-        saveRoutineTemplate(routineTemplate.copy(tasks = tasks))
-    }
-
-    private fun confirmDeleteRoutineTask(index: Int)
-    {
-        val task = routineTemplate.tasks[index]
-        AlertDialog.Builder(this)
-            .setTitle("Remove ${task.title}?")
-            .setMessage("This task will be removed from your routine template.")
-            .setPositiveButton(
-                "Remove",
-                {
-                    _: DialogInterface,
-                    _: Int ->
-                    val tasks = routineTemplate.tasks.toMutableList()
-                    tasks.removeAt(index)
-                    saveRoutineTemplate(routineTemplate.copy(tasks = tasks))
-                },
-            )
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun confirmResetTemplate()
-    {
-        AlertDialog.Builder(this)
-            .setTitle("Reset routine?")
-            .setMessage("Restore the default weekly routine template?")
-            .setPositiveButton(
-                "Reset",
-                {
-                    _: DialogInterface,
-                    _: Int ->
-                    val template = RoutineTemplateStore(
-                        SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
-                    ).resetToDefault()
-                    refreshRoutineTemplate(template)
-                },
-            )
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun saveRoutineTemplate(template: RoutineTemplate)
-    {
-        RoutineTemplateStore(
-            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
-        ).saveTemplate(template)
-        refreshRoutineTemplate(template)
-    }
-
     private fun reloadRoutineTemplateAndRefresh()
     {
-        val template = RoutineTemplateStore(
-            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
-        ).loadTemplate()
+        val template = SadhanaStoreFactory.templateStore(this).loadTemplate()
         refreshRoutineTemplate(template)
     }
 
@@ -1206,10 +804,7 @@ class MainActivity : AppCompatActivity()
             {
                 _,
                 enabled ->
-                MotivationNoteStore(
-                    SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
-                    filesDir,
-                ).setEnabled(enabled)
+                SadhanaStoreFactory.motivationStore(this).setEnabled(enabled)
                 motivationSettings = motivationSettings.copy(enabled = enabled)
                 refreshMotivationPreview()
                 RoutineWidgetProvider.refreshAll(this)
@@ -1449,9 +1044,9 @@ class MainActivity : AppCompatActivity()
 
     private fun saveDraft()
     {
-        SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
+        SadhanaStoreFactory.prefsStore(this)
             .writeString(SchemaKeys.KEY_THEME, theme.toJson())
-        deleteUnusedPhotos()
+        photoManager.deleteUnusedPhotos(theme, savedTheme, draftPhotoFiles)
         savedTheme = theme
         draftPhotoFiles.clear()
         RoutineWidgetProvider.refreshAll(this)
@@ -1569,8 +1164,7 @@ class MainActivity : AppCompatActivity()
         styleSlider(scrimSlider)
         styleSlider(blurSlider)
         renderStudioTabs()
-        renderRoutineWeekdayButtons()
-        renderRoutineTasks()
+        routineTabController.render(theme, routineTemplate)
         preview.update(
             theme,
             WidgetPhotoRenderer.render(theme),
@@ -1611,21 +1205,12 @@ class MainActivity : AppCompatActivity()
 
     private fun hairline(color: Int): Int
     {
-        return Color.argb(
-            74,
-            Color.red(color),
-            Color.green(color),
-            Color.blue(color),
-        )
+        return UiThemeKit.hairline(color)
     }
 
     private fun roundedBackground(color: Int, radiusDp: Int): GradientDrawable
     {
-        val background = GradientDrawable()
-        background.shape = GradientDrawable.RECTANGLE
-        background.cornerRadius = dp(radiusDp).toFloat()
-        background.setColor(color)
-        return background
+        return UiThemeKit.roundedBackground(color, radiusDp, resources.displayMetrics.density)
     }
 
     private fun logoBadgeBackground(): GradientDrawable
@@ -1637,117 +1222,17 @@ class MainActivity : AppCompatActivity()
 
     private fun circleBackground(color: Int): GradientDrawable
     {
-        val background = GradientDrawable()
-        background.shape = GradientDrawable.OVAL
-        background.setColor(color)
-        return background
+        return UiThemeKit.circleBackground(color)
     }
 
     private fun circleOutline(color: Int, strokeWidth: Int): GradientDrawable
     {
-        val background = GradientDrawable()
-        background.shape = GradientDrawable.OVAL
-        background.setColor(Color.TRANSPARENT)
-        background.setStroke(strokeWidth, color)
-        return background
+        return UiThemeKit.circleOutline(color, strokeWidth)
     }
 
     private fun contrastColor(background: Int): Int
     {
-        return if (ColorUtils.calculateLuminance(background) > 0.55)
-        {
-            Color.rgb(17, 24, 39)
-        }
-        else
-        {
-            Color.WHITE
-        }
-    }
-
-    private fun importGalleryPhoto(uri: Uri): WidgetTheme
-    {
-        val directory = File(filesDir, "theme")
-        if (!directory.exists() && !directory.mkdirs())
-        {
-            throw IOException("Could not create photo storage")
-        }
-        val suffix = System.currentTimeMillis().toString()
-        val photo = File(directory, "gallery_$suffix.source")
-        val widgetPhoto = File(directory, "widget_$suffix.jpg")
-        val input = contentResolver.openInputStream(uri)
-            ?: throw IOException("Could not read the selected photo")
-        try
-        {
-            input.use(
-                {
-                    source ->
-                    photo.outputStream().use(
-                        {
-                            target ->
-                            source.copyTo(target)
-                        },
-                    )
-                },
-            )
-        }
-        catch (error: IOException)
-        {
-            photo.delete()
-            throw error
-        }
-        val bounds = BitmapFactory.Options()
-        bounds.inJustDecodeBounds = true
-        BitmapFactory.decodeFile(photo.absolutePath, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
-        {
-            photo.delete()
-            throw IOException("The selected file is not a supported image")
-        }
-        var sampleSize = 1
-        while (bounds.outWidth / sampleSize > 1080 || bounds.outHeight / sampleSize > 1080)
-        {
-            sampleSize *= 2
-        }
-        val options = BitmapFactory.Options()
-        options.inSampleSize = sampleSize
-        val bitmap = BitmapFactory.decodeFile(photo.absolutePath, options)
-        if (bitmap == null)
-        {
-            photo.delete()
-            throw IOException("Could not decode the selected photo")
-        }
-        val palette: ThemePalette
-        try
-        {
-            palette = ThemeCatalog.photoPaletteFromBitmap(bitmap)
-            FileOutputStream(widgetPhoto).use(
-                {
-                    output ->
-                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output))
-                    {
-                        throw IOException("Could not create the widget photo")
-                    }
-                },
-            )
-        }
-        catch (error: IOException)
-        {
-            photo.delete()
-            widgetPhoto.delete()
-            throw error
-        }
-        finally
-        {
-            bitmap.recycle()
-        }
-        return WidgetTheme(
-            themeId = WidgetTheme.GALLERY_THEME_ID,
-            palette = palette,
-            photoPath = photo.absolutePath,
-            widgetPhotoPath = widgetPhoto.absolutePath,
-            scrimOpacity = theme.scrimOpacity,
-            blurRadius = theme.blurRadius,
-        )
+        return UiThemeKit.contrastColor(background)
     }
 
     private fun removeGalleryPhoto()
@@ -1769,76 +1254,19 @@ class MainActivity : AppCompatActivity()
         renderStudio()
     }
 
-    private fun deleteUnusedPhotos()
-    {
-        val activePaths = listOfNotNull(theme.photoPath, theme.widgetPhotoPath).toSet()
-        val storedPaths = listOfNotNull(savedTheme.photoPath, savedTheme.widgetPhotoPath)
-        val unusedPaths = (storedPaths + draftPhotoFiles).distinct().filterNot(
-            {
-                it in activePaths
-            },
-        )
-        for (path in unusedPaths)
-        {
-            try
-            {
-                deleteThemePhoto(path)
-            }
-            catch (error: IOException)
-            {
-                Log.e(TAG, "Could not delete an unused theme photo", error)
-            }
-        }
-    }
-
-    private fun discardDraftPhotos()
-    {
-        for (path in draftPhotoFiles)
-        {
-            try
-            {
-                deleteThemePhoto(path)
-            }
-            catch (error: IOException)
-            {
-                Log.e(TAG, "Could not discard a temporary theme photo", error)
-            }
-        }
-        draftPhotoFiles.clear()
-    }
-
-    private fun deleteThemePhoto(path: String)
-    {
-        val directory = File(filesDir, "theme").canonicalFile
-        val file = File(path).canonicalFile
-        if (file.parentFile != directory)
-        {
-            throw IOException("Theme photo is outside the theme directory")
-        }
-        if (file.exists() && !file.delete())
-        {
-            throw IOException("Could not delete a theme photo")
-        }
-    }
-
     private fun dp(value: Int): Int
     {
-        return (value * resources.displayMetrics.density).toInt()
+        return UiThemeKit.dp(this, value)
     }
 
     private fun dp(value: Float): Int
     {
-        return (value * resources.displayMetrics.density).roundToInt()
+        return UiThemeKit.dp(this, value)
     }
 
     private fun matchWrap(top: Int = 0): LinearLayout.LayoutParams
     {
-        val params = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        )
-        params.topMargin = dp(top)
-        return params
+        return UiThemeKit.matchWrap(this, topDp = top)
     }
 
     private fun LinearLayout.LayoutParams.applyMargin(top: Int): LinearLayout.LayoutParams

@@ -65,11 +65,6 @@ class RoutineTemplateStore(private val store: KeyValueStore)
         return migratedTemplate
     }
 
-    fun readTemplate(): RoutineTemplate
-    {
-        return loadTemplate()
-    }
-
     fun saveTemplate(template: RoutineTemplate)
     {
         store.writeString(KEY_ROUTINE_TEMPLATE, toJson(template).toString())

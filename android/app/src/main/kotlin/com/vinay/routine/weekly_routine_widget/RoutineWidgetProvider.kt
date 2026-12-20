@@ -8,12 +8,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.graphics.Typeface
 import android.text.SpannableString
 import android.text.Spanned
-import android.text.style.ForegroundColorSpan
-import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
-import android.graphics.Typeface
 import android.widget.RemoteViews
 import android.util.Log
 import androidx.core.graphics.ColorUtils
@@ -58,7 +56,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 val date = intent.getStringExtra("date")
                 if (InputSanitizer.isValidDateKey(date) && date != null)
                 {
-                    val store = SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
+                    val store = SadhanaStoreFactory.prefsStore(context)
                     if (store.readString(SchemaKeys.KEY_WIDGET_DATE) != date)
                     {
                         store.writeString(SchemaKeys.KEY_WIDGET_DATE, date)
@@ -73,14 +71,14 @@ class RoutineWidgetProvider : AppWidgetProvider()
             SchemaKeys.ACTION_TOGGLE_FILTER ->
             {
                 val showAll = intent.getBooleanExtra("showAll", false)
-                SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
+                SadhanaStoreFactory.prefsStore(context)
                     .writeString(SchemaKeys.KEY_WIDGET_SHOW_ALL, showAll.toString())
                 refreshInteractive(context)
             }
             SchemaKeys.ACTION_TOGGLE_MODE ->
             {
                 val mode = intent.getStringExtra("mode")
-                val store = SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
+                val store = SadhanaStoreFactory.prefsStore(context)
                 val date = selectedDateForCurrentWeek(store).format(DATE_KEY_FORMAT)
                 if (mode != null &&
                     RoutineRepository.create(context).toggleMode(date, mode) != null
@@ -186,7 +184,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
 
         fun selectedWidgetDate(context: Context): String
         {
-            val store = SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
+            val store = SadhanaStoreFactory.prefsStore(context)
             return selectedDateForCurrentWeek(store).format(DATE_KEY_FORMAT)
         }
 
@@ -327,7 +325,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
         )
         {
             val views = RemoteViews(context.packageName, R.layout.widget_routine)
-            val store = SharedPrefsKeyValueStore(context, SchemaKeys.PREFS_NAME)
+            val store = SadhanaStoreFactory.prefsStore(context)
             val state = applyInteractiveState(context, views, repo, store)
             val theme = state.theme
             val weekDays = state.weekDays
@@ -344,7 +342,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
                 R.id.widget_motivation_text,
                 motivationSlide?.let(
                     {
-                        slide -> styledMotivationText(slide, theme)
+                        slide -> MotivationTextFormatter.format(slide, theme)
                     },
                 ) ?: "",
             )
@@ -512,7 +510,7 @@ class RoutineWidgetProvider : AppWidgetProvider()
             {
                 ColorUtils.setAlphaComponent(theme.mutedText, 92)
             }
-            val activeTextColor = contrastColor(theme.accent)
+            val activeTextColor = UiThemeKit.contrastColor(theme.accent)
             views.setTextColor(labelId, if (enabled) activeTextColor else theme.mutedText)
             views.setImageViewBitmap(
                 iconId,
@@ -555,74 +553,6 @@ class RoutineWidgetProvider : AppWidgetProvider()
             {
                 views.setInt(viewId, "setBackgroundColor", color)
             }
-        }
-
-        private fun contrastColor(background: Int): Int
-        {
-            return if (ColorUtils.calculateLuminance(background) > 0.62)
-            {
-                Color.rgb(17, 24, 39)
-            }
-            else
-            {
-                Color.WHITE
-            }
-        }
-
-        private fun styledMotivationText(
-            slide: MotivationSlide,
-            theme: WidgetTheme,
-        ): CharSequence
-        {
-            val header = slide.header?.takeIf(String::isNotBlank)
-            val formattedText = if (header != null)
-            {
-                "$header\n\n${slide.quote}"
-            }
-            else
-            {
-                slide.quote
-            }
-            val styled = SpannableString(formattedText)
-            val headerLength = header?.length ?: 0
-            if (headerLength > 0 && header != null)
-            {
-                styled.setSpan(
-                    ForegroundColorSpan(theme.accent),
-                    0,
-                    headerLength,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                )
-                styled.setSpan(
-                    StyleSpan(Typeface.BOLD),
-                    0,
-                    headerLength,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                )
-                styled.setSpan(
-                    RelativeSizeSpan(0.85f),
-                    0,
-                    headerLength,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                )
-                styled.setSpan(
-                    RelativeSizeSpan(0.35f),
-                    headerLength + 1,
-                    headerLength + 2,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                )
-            }
-            val quoteStart = if (headerLength > 0) headerLength + 2 else 0
-            if (quoteStart < styled.length)
-            {
-                styled.setSpan(
-                    ForegroundColorSpan(theme.mutedText),
-                    quoteStart,
-                    styled.length,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                )
-            }
-            return styled
         }
 
         internal fun selectedDateForCurrentWeek(

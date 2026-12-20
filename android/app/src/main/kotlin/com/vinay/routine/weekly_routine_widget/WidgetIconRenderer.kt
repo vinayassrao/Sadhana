@@ -74,7 +74,10 @@ object WidgetIconRenderer
         }
     }
 
-    private val builtInSymbolDrawables = mapOf(
+    val featuredSymbolKeys: List<String>
+        get() = builtInSymbolDrawables.keys.toList()
+
+    private val builtInSymbolDrawables = linkedMapOf(
         "lotus" to R.drawable.ic_vec_lotus,
         "diya" to R.drawable.ic_vec_diya,
         "tulsi" to R.drawable.ic_vec_tulsi,

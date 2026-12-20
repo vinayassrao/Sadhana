@@ -59,7 +59,7 @@ class RoutineTemplateStoreTest
         assertEquals("MORNING PRACTICE", task.subtitle)
         templateStore.saveTemplate(template)
 
-        assertEquals(template, templateStore.readTemplate())
+        assertEquals(template, templateStore.loadTemplate())
     }
 
     @Test

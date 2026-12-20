@@ -8,14 +8,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.text.SpannableString
-import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
-import android.text.style.ForegroundColorSpan
-import android.text.style.RelativeSizeSpan
-import android.text.style.StyleSpan
 import android.view.View
 import androidx.core.graphics.ColorUtils
 import androidx.core.content.res.ResourcesCompat
@@ -179,54 +174,7 @@ class WidgetPreviewView(context: Context) : View(context)
     ): Float
     {
         slide ?: return 0f
-        val header = slide.header?.takeIf(String::isNotBlank)
-        val formattedText = if (header != null)
-        {
-            "$header\n\n${slide.quote}"
-        }
-        else
-        {
-            slide.quote
-        }
-        val text = SpannableString(formattedText)
-        val headerLength = header?.length ?: 0
-        if (headerLength > 0)
-        {
-            text.setSpan(
-                ForegroundColorSpan(theme.accent),
-                0,
-                headerLength,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-            )
-            text.setSpan(
-                StyleSpan(Typeface.BOLD),
-                0,
-                headerLength,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-            )
-            text.setSpan(
-                RelativeSizeSpan(0.85f),
-                0,
-                headerLength,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-            )
-            text.setSpan(
-                RelativeSizeSpan(0.35f),
-                headerLength + 1,
-                headerLength + 2,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-            )
-        }
-        val quoteStart = if (headerLength > 0) headerLength + 2 else 0
-        if (quoteStart < text.length)
-        {
-            text.setSpan(
-                ForegroundColorSpan(theme.mutedText),
-                quoteStart,
-                text.length,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-            )
-        }
+        val text = MotivationTextFormatter.format(slide, theme)
         val textPaint = TextPaint(paint)
         textPaint.color = theme.mutedText
         textPaint.textSize = 11f * density
@@ -307,7 +255,7 @@ class WidgetPreviewView(context: Context) : View(context)
             paint.strokeWidth = density
             paint.color = if (mode.enabled) theme.accent else alphaColor(theme.mutedText, 105)
             canvas.drawRoundRect(bounds, 99f * density, 99f * density, paint)
-            val foreground = if (mode.enabled) contrastColor(theme.accent) else theme.mutedText
+            val foreground = if (mode.enabled) UiThemeKit.contrastColor(theme.accent) else theme.mutedText
             val icon = WidgetIconRenderer.tintedIconBitmap(
                 context,
                 mode.iconRes,
@@ -521,7 +469,7 @@ class WidgetPreviewView(context: Context) : View(context)
             paint.strokeWidth = 1.5f * density
             paint.strokeCap = Paint.Cap.ROUND
             paint.strokeJoin = Paint.Join.ROUND
-            paint.color = contrastColor(theme.accent)
+            paint.color = UiThemeKit.contrastColor(theme.accent)
             val check = Path()
             check.moveTo(centerX - radius * 0.42f, centerY)
             check.lineTo(centerX - radius * 0.1f, centerY + radius * 0.32f)
@@ -585,18 +533,6 @@ class WidgetPreviewView(context: Context) : View(context)
     private fun alphaColor(color: Int, alpha: Int): Int
     {
         return ColorUtils.setAlphaComponent(color, alpha.coerceIn(0, 255))
-    }
-
-    private fun contrastColor(background: Int): Int
-    {
-        return if (ColorUtils.calculateLuminance(background) > 0.62)
-        {
-            Color.rgb(17, 24, 39)
-        }
-        else
-        {
-            Color.WHITE
-        }
     }
 
     private fun wordmarkTypeface(): Typeface

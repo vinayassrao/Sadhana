@@ -180,7 +180,7 @@ class RoutineRepositoryTest
         val date = "2026-02-25"
         val store = InMemoryKeyValueStore()
         val templateStore = RoutineTemplateStore(store)
-        val template = templateStore.readTemplate()
+        val template = templateStore.loadTemplate()
         val repository = RoutineRepository(store)
         repository.planFor(date)
         repository.toggleDone(date, "jog")
@@ -214,7 +214,7 @@ class RoutineRepositoryTest
         val futureDate = LocalDate.now().plusDays(14).toString()
         val store = InMemoryKeyValueStore()
         val templateStore = RoutineTemplateStore(store)
-        val template = templateStore.readTemplate()
+        val template = templateStore.loadTemplate()
         val repository = RoutineRepository(store)
         repository.planFor(date)
         repository.planFor(futureDate)

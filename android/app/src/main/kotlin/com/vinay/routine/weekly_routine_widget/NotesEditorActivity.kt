@@ -26,10 +26,7 @@ class NotesEditorActivity : AppCompatActivity()
     {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        notesStore = MotivationNoteStore(
-            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME),
-            filesDir,
-        )
+        notesStore = SadhanaStoreFactory.motivationStore(this)
         val settings = try
         {
             notesStore.readSettings()
@@ -46,8 +43,7 @@ class NotesEditorActivity : AppCompatActivity()
         }
 
         val theme = WidgetTheme.read(
-            SharedPrefsKeyValueStore(this, SchemaKeys.PREFS_NAME)
-                .readString(SchemaKeys.KEY_THEME),
+            SadhanaStoreFactory.prefsStore(this).readString(SchemaKeys.KEY_THEME),
         )
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
@@ -109,7 +105,7 @@ class NotesEditorActivity : AppCompatActivity()
         saveButton.insetTop = 0
         saveButton.insetBottom = 0
         saveButton.backgroundTintList = android.content.res.ColorStateList.valueOf(theme.accent)
-        saveButton.setTextColor(contrastColor(theme.accent))
+        saveButton.setTextColor(UiThemeKit.contrastColor(theme.accent))
         saveButton.setOnClickListener(
             {
                 saveNotes()
@@ -172,20 +168,8 @@ class NotesEditorActivity : AppCompatActivity()
         finish()
     }
 
-    private fun contrastColor(color: Int): Int
-    {
-        return if (androidx.core.graphics.ColorUtils.calculateLuminance(color) > 0.62)
-        {
-            android.graphics.Color.rgb(17, 24, 39)
-        }
-        else
-        {
-            android.graphics.Color.WHITE
-        }
-    }
-
     private fun dp(value: Int): Int
     {
-        return (value * resources.displayMetrics.density).toInt()
+        return UiThemeKit.dp(this, value)
     }
 }
